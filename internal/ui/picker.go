@@ -33,7 +33,7 @@ type folderPicker struct {
 	sel     *backup.Selection
 	hidden  bool // show dot-files
 	// host whose disk this is; repo lists it when it's a remote (ls on
-	// the live disk), nil for this machine's own.
+	// the live disk), nil for this host's own.
 	host   string
 	repo   backup.Repo
 	home   string // shown as ~; "" on a remote

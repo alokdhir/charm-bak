@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestMain keeps the tests from the machine they run on: a terminal's
+// TestMain keeps the tests from the host they run on: a terminal's
 // own variables (kitty's) would otherwise pop the kitty tip into every
 // test that starts an app.
 func TestMain(m *testing.M) {

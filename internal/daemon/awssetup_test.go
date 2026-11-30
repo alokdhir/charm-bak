@@ -168,7 +168,7 @@ func awsCore(t *testing.T) (*Core, *fakeAWS, *fakeKeychain) {
 }
 
 // Signing in on a fresh account makes the bucket, the boundary, the key
-// manager (its key in the Keychain) and the machine's own user, then
+// manager (its key in the Keychain) and the host's own user, then
 // waits for the new key to work.
 func TestAWSKeysSignIn(t *testing.T) {
 	c, f, k := awsCore(t)
@@ -214,7 +214,7 @@ func TestAWSKeysSignIn(t *testing.T) {
 		}
 	}
 
-	// The next machine needs no sign-in: the key manager makes its key,
+	// The next host needs no sign-in: the key manager makes its key,
 	// with its own credentials.
 	n := len(f.calls)
 	res2, err := c.awsKeys(context.Background(), protocol.AWSKeysParams{Host: "basement"})
@@ -233,7 +233,7 @@ func TestAWSKeysSignIn(t *testing.T) {
 		t.Errorf("basement %+v %+v", u, res2)
 	}
 
-	// Again for the same machine: a new key replaces the old one.
+	// Again for the same host: a new key replaces the old one.
 	old := f.users["charm-bak-basement"].keys[0]
 	if _, err := c.awsKeys(context.Background(), protocol.AWSKeysParams{Host: "basement"}); err != nil {
 		t.Fatal(err)
@@ -314,13 +314,13 @@ func TestAWSKeysExisting(t *testing.T) {
 // it, only when charm-bak made its key and the user still has it: a key
 // typed by hand, a replaced key, or a user charm-bak didn't make are left
 // alone. Without a key manager the note says to do it by hand.
-func TestAWSDeleteMachineUser(t *testing.T) {
+func TestAWSDeleteHostUser(t *testing.T) {
 	c, f, _ := awsCore(t)
 	ctx := context.Background()
 	// Its own key, typed in: nothing charm-bak made, nothing to do, even
 	// with a charm-bak-looking user there.
 	f.users["charm-bak-wren"] = &fakeUser{path: "/charm-bak/", keys: []string{"AKIATYPED"}}
-	if note := c.awsDeleteMachineUser(ctx, "wren"); note != "" || f.users["charm-bak-wren"] == nil {
+	if note := c.awsDeleteHostUser(ctx, "wren"); note != "" || f.users["charm-bak-wren"] == nil {
 		t.Fatalf("typed key: note %q, user deleted %v", note, f.users["charm-bak-wren"] == nil)
 	}
 	delete(f.users, "charm-bak-wren")
@@ -329,10 +329,10 @@ func TestAWSDeleteMachineUser(t *testing.T) {
 	if _, err := c.awsKeys(ctx, protocol.AWSKeysParams{Host: "wren", SignIn: true}); err != nil {
 		t.Fatal(err)
 	}
-	if note := c.awsDeleteMachineUser(ctx, "wren"); note != "" || f.users["charm-bak-wren"] != nil {
+	if note := c.awsDeleteHostUser(ctx, "wren"); note != "" || f.users["charm-bak-wren"] != nil {
 		t.Errorf("delete: note %q, user %+v", note, f.users["charm-bak-wren"])
 	}
-	if note := c.awsDeleteMachineUser(ctx, "wren"); note != "" {
+	if note := c.awsDeleteHostUser(ctx, "wren"); note != "" {
 		t.Errorf("already gone: %q", note)
 	}
 
@@ -341,14 +341,14 @@ func TestAWSDeleteMachineUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.users["charm-bak-basement"].keys = []string{"AKIAREPLACED"}
-	if note := c.awsDeleteMachineUser(ctx, "basement"); note != "" || f.users["charm-bak-basement"] == nil {
+	if note := c.awsDeleteHostUser(ctx, "basement"); note != "" || f.users["charm-bak-basement"] == nil {
 		t.Errorf("replaced key: note %q, deleted %v", note, f.users["charm-bak-basement"] == nil)
 	}
 
 	// Made, but the key manager is gone: say so.
 	c2, _, _ := awsCore(t)
 	c2.rememberMadeKey("pantry", "AKIAMADE")
-	if note := c2.awsDeleteMachineUser(ctx, "pantry"); !strings.Contains(note, "no key manager") {
+	if note := c2.awsDeleteHostUser(ctx, "pantry"); !strings.Contains(note, "no key manager") {
 		t.Errorf("no manager: %q", note)
 	}
 }

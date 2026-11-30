@@ -44,7 +44,7 @@ func rotationCore(t *testing.T, reject func(string) bool) (*Core, *fakeAWS, *fak
 	return c, f, k, res.Env["AWS_ACCESS_KEY_ID"]
 }
 
-// A rotation leaves the machine on a new key that works, this Mac's
+// A rotation leaves the host on a new key that works, this Mac's
 // copy updated, the old key deleted, and the date reset.
 func TestRotateKey(t *testing.T) {
 	c, f, k, old := rotationCore(t, func(string) bool { return false })

@@ -25,7 +25,7 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp"
 )
 
-// A machine without a recent enough restic gets one of its own, like
+// A host without a recent enough restic gets one of its own, like
 // Backrest does: restic's official build for its OS and CPU, downloaded
 // from restic's GitHub releases into the daemon's state folder, checked
 // against the release's SHA256SUMS and that file's signature by restic's
@@ -130,7 +130,7 @@ func versionAtLeast(v, min [3]int) bool {
 	return true
 }
 
-// resticUsable reports whether this machine has a restic charm-bak can
+// resticUsable reports whether this host has a restic charm-bak can
 // use: an installed one that's recent enough, or the daemon's own.
 func resticUsable() bool {
 	if sys := systemRestic(); sys != "" {
@@ -215,7 +215,7 @@ func retryRestic(now time.Time) {
 	}()
 }
 
-// EnsureRestic gives this machine a restic it can use: nothing to do when
+// EnsureRestic gives this host a restic it can use: nothing to do when
 // one is installed and recent enough, or the daemon already has its own;
 // otherwise it downloads restic's latest release. Not on Windows, whose
 // installer puts restic beside the daemon.

@@ -172,9 +172,9 @@ func (k *keepEditor) help() string {
 	switch {
 	case k.isDefault():
 		if p := presetFor(k.def); p >= 0 {
-			return "Follows the machine's default: " + lowerFirst(keepPresets[p].help)
+			return "Follows the host's default: " + lowerFirst(keepPresets[p].help)
 		}
-		return "Follows the machine's default (custom counts; e on the machine's header changes it)."
+		return "Follows the host's default (custom counts; e on the host's header changes it)."
 	case k.preset() >= 0:
 		return keepPresets[k.preset()].help
 	}

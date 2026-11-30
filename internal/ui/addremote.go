@@ -15,7 +15,7 @@ import (
 	"charm-bak/internal/ui/styles"
 )
 
-// addRemote (Add Remote, r) pairs a new machine: its name, then the one
+// addRemote (Add Remote, r) pairs a new host: its name, then the one
 // command to run on it, then a live wait that turns into the setup flow
 // for it as soon as it answers. The command is click (or c) to copy. A
 // Mac without Full Disk Access gets a step first that opens the setting
@@ -217,7 +217,7 @@ func (m *addRemote) copy(a *App) tea.Cmd {
 	return tea.Batch(copyToClipboardCmd(m.shown()), audibleCueCmd())
 }
 
-// hostsChanged follows the new machine as hosts reload (host_changed
+// hostsChanged follows the new host as hosts reload (host_changed
 // events): paired, then answering, which hands over to the setup flow,
 // or straight to its sources when it already has a repository.
 func (m *addRemote) hostsChanged(a *App) tea.Cmd {
@@ -251,7 +251,7 @@ func (m *addRemote) hostsChanged(a *App) tea.Cmd {
 	return m.finish(a, m.host+" is paired")
 }
 
-// What a machine still needs, as its header says it.
+// What a host still needs, as its header says it.
 const (
 	todoSetup  = "setup"       // no repository: the setup flow
 	todoAccess = "disk access" // a Mac without Full Disk Access
@@ -270,7 +270,7 @@ func (a *App) hostTodo(host string) string {
 	return ""
 }
 
-// statusFor is host's last status: this machine's own, or a remote's
+// statusFor is host's last status: this host's own, or a remote's
 // fetched with its sources.
 func (a *App) statusFor(host string) (protocol.StatusResult, bool) {
 	if host == a.localHost() {
@@ -288,7 +288,7 @@ func (a *App) startAccess(host string) tea.Cmd {
 }
 
 // finish closes the popup and goes on to the setup flow, unless the new
-// machine already has a repository.
+// host already has a repository.
 func (m *addRemote) finish(a *App, status string) tea.Cmd {
 	a.modal = nil
 	a.statusMsg = status
@@ -298,7 +298,7 @@ func (m *addRemote) finish(a *App, status string) tea.Cmd {
 	return a.startSetup(m.host)
 }
 
-// pollAccess asks the new machine for its status after accessPoll.
+// pollAccess asks the new host for its status after accessPoll.
 func (m *addRemote) pollAccess(a *App) tea.Cmd {
 	repo, host := a.repo.ForHost(m.host), m.host
 	return tea.Tick(accessPoll, func(time.Time) tea.Msg {
@@ -361,7 +361,7 @@ func (m *addRemote) renderPadded(a *App, pad int) string {
 	var b formBuilder
 	b.WriteString(popupTitle("Add a remote") + "\n\n")
 	if m.host == "" {
-		b.WriteString(text("Another machine on this network. It runs its own backups on its own schedule; this Mac sets it up and shows how it's doing.") + "\n\n")
+		b.WriteString(text("Another host on this network. It runs its own backups on its own schedule; this Mac sets it up and shows how it's doing.") + "\n\n")
 		m.name.SetWidth(inner - formLabelWidth - 1)
 		b.Row(styles.HotkeyStyle().Render("Name"), m.name.View())
 		b.WriteString("\n" + muted("How charm-bak shows it: lowercase letters, digits and dashes. Linux, a Mac or Windows.") + "\n\n")

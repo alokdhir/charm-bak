@@ -80,6 +80,7 @@ type dirLevel struct {
 	name    string
 	entries []protocol.Entry
 	cur     cursor
+	filter  string // what / narrowed it to (filter.go)
 }
 
 func (lv dirLevel) key() string { return lv.snap + "\x00" + lv.path }
@@ -92,7 +93,8 @@ func (lv dirLevel) child(i int) node {
 
 // App is the main view.
 type App struct {
-	// adoptAsked: machines whose key adoption was offered this session.
+	filterInputState
+	// adoptAsked: hosts whose key adoption was offered this session.
 	adoptAsked map[string]bool
 	repo       backup.Repo
 	now        func() time.Time
@@ -100,7 +102,7 @@ type App struct {
 	width, height int
 
 	repoStatus   protocol.StatusResult
-	hosts        []protocol.Host // this machine first, then remotes
+	hosts        []protocol.Host // this host first, then remotes
 	sources      []protocol.Source
 	srcCur       cursor                               // indexes srcRows(), headers included
 	collapsed    map[string]bool                      // folded host headers, this session only
@@ -394,7 +396,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // offerSetup opens the setup flow by itself, once a session, when this
-// machine has no repository. It needs the status and the machine's name
+// host has no repository. It needs the status and the host's name
 // (from hosts), which arrive separately.
 func (a *App) offerSetup() tea.Cmd {
 	if a.statusKnown && a.repoStatus.Repository == nil && a.localHost() != "" && !a.setupOffered && a.modal == nil {
@@ -470,7 +472,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.err = msg.err
 			return a, nil
 		}
-		// The first time the machines are known: a notification clicked to
+		// The first time the hosts are known: a notification clicked to
 		// start this TUI is waiting.
 		var take tea.Cmd
 		if !a.sourcesKnown {
@@ -508,6 +510,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// A source just added: unfold its host so it shows.
 			host, _, _ := strings.Cut(a.wantSource, "/")
 			delete(a.collapsed, host)
+			if a.rowIndex(a.wantSource) < 0 {
+				a.srcFilter = "" // and show it even if it doesn't match
+			}
 		}
 		if i := a.rowIndex(a.wantSource); i >= 0 {
 			a.srcCur.pos, a.wantSource = i, ""
@@ -515,14 +520,14 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.srcCur.pos = i
 		}
 		if wasRow == "" && a.onHeader() && len(a.srcRows()) > 1 && !a.srcRows()[1].header() {
-			a.srcCur.pos = 1 // start on the first source, not its machine
+			a.srcCur.pos = 1 // start on the first source, not its host
 		}
 		a.srcCur.move(0, len(a.srcRows()), a.listHeight())
 		if now := a.selectedSourceID(); now != was || a.snapsFor != now {
 			if a.col > colSources {
 				a.col = colSources
 			}
-			a.snaps, a.snapsFor, a.levels = nil, "", nil
+			a.dropSnapshots()
 			return a, tea.Batch(a.loadSnapshots(), paired, take)
 		}
 		return a, tea.Batch(paired, take)
@@ -558,18 +563,25 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.snapsFor == msg.source && a.snapCur.pos < len(a.snaps) {
 			prev = a.snaps[a.snapCur.pos].ID
 		}
+		if a.snapsFor != msg.source {
+			a.snapFilter = "" // it was for another source's snapshots
+		}
 		a.snaps, a.snapsFor = msg.snaps, msg.source
 		for i, s := range a.snaps {
 			if s.ID == prev {
 				a.snapCur.pos = i
-				a.snapCur.keep(a.listHeight())
-				return a, nil
+				a.keepVisible(colSnapshots)
+				// It may no longer match the filter (its note changed).
+				return a, a.fitFilter(colSnapshots)
 			}
 		}
 		// The snapshot being browsed is gone (forgotten, or rewritten
 		// under a new id): its tree columns go with it, and so does
 		// focus, which would otherwise sit in a column that isn't there.
 		a.snapCur = cursor{}
+		if vis, ok := a.visibleRows(colSnapshots); ok && len(vis) > 0 {
+			a.snapCur.pos = vis[0]
+		}
 		a.col = min(a.col, colSnapshots)
 		return a, a.refreshFrom(0)
 
@@ -627,8 +639,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if f, ok := a.modal.(*noteForm); ok && msg.note && f.sending {
 			return a, f.update(a, msg)
 		}
-		a.applySnapshot(msg)
-		return a, nil
+		return a, a.applySnapshot(msg)
 	}
 	if a.modal != nil {
 		return a, a.modal.update(a, msg)
@@ -642,7 +653,7 @@ type resubscribeMsg struct{}
 func (a *App) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// q quits from the main view; inside a popup only ctrl+c does, so a
 	// stray q can't throw away a half-filled form.
-	if key.Matches(msg, keyQuit) && (a.modal == nil || msg.String() == "ctrl+c") {
+	if key.Matches(msg, keyQuit) && ((a.modal == nil && !a.filterTyping) || msg.String() == "ctrl+c") {
 		return a, tea.Quit
 	}
 	if a.tooSmall() {
@@ -715,6 +726,9 @@ func (a *App) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if a.modal != nil {
 		return a, a.modal.update(a, msg)
 	}
+	if a.filterTyping {
+		return a, a.filterKey(msg)
+	}
 	if key.Matches(msg, keyHelp) {
 		a.showHelp = true
 		return a, nil
@@ -739,6 +753,10 @@ func (a *App) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			a.area, a.heroIdx = areaHero, 0
 		}
 		return a, nil
+	}
+
+	if key.Matches(msg, keyFilter) {
+		return a, a.startFilter()
 	}
 
 	// Action-bar letters work whatever has focus (charm-aws rule).
@@ -845,7 +863,7 @@ func (a *App) handleHeroKey(msg tea.KeyPressMsg) tea.Cmd {
 				return a.togglePin()
 			}
 		case "Address":
-			return a.startHostEdit()
+			return a.startAddressEdit()
 		default:
 			a.statusMsg = notBuilt(cur.label)
 		}
@@ -863,7 +881,7 @@ func (a *App) handleColumnKey(msg tea.KeyPressMsg) tea.Cmd {
 	h := a.listHeight()
 	switch {
 	case key.Matches(msg, keyUp):
-		if a.focusedCursor() != nil && a.focusedCursor().pos == 0 {
+		if a.focusedCursor() != nil && a.visPos(a.col) <= 0 {
 			// Into the hero's bottom line, at its first stop.
 			stops := a.heroStops()
 			if len(stops) > 0 {
@@ -875,6 +893,8 @@ func (a *App) handleColumnKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.moveCursor(-1)
 	case key.Matches(msg, keyDown):
 		return a.moveCursor(1)
+	case key.Matches(msg, keyEsc) && a.filterOf(a.col) != "":
+		return a.setFilter(a.col, "")
 	case key.Matches(msg, keyPageUp):
 		return a.moveCursor(-h)
 	case key.Matches(msg, keyPageDown):
@@ -885,7 +905,7 @@ func (a *App) handleColumnKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.moveCursor(a.focusedLen())
 	case a.col == colSources && key.Matches(msg, keyEnter, keyRight, keyLeft) && a.onHeader():
 		// A host header folds: Enter toggles, → opens, ← closes. On a
-		// machine that still needs something (its header says "setup" or
+		// host that still needs something (its header says "setup" or
 		// "disk access"), Enter goes back to that step instead.
 		h, _ := a.selHost()
 		switch {
@@ -918,14 +938,17 @@ func (a *App) handleColumnKey(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 // focusedCursor and focusedLen describe the focused column's list.
-func (a *App) focusedCursor() *cursor {
+func (a *App) focusedCursor() *cursor { return a.cursorOf(a.col) }
+
+// cursorOf is column col's cursor, nil for a column that isn't there.
+func (a *App) cursorOf(col int) *cursor {
 	switch {
-	case a.col == colSources:
+	case col == colSources:
 		return &a.srcCur
-	case a.col == colSnapshots:
+	case col == colSnapshots:
 		return &a.snapCur
-	case a.col-colTree < len(a.levels):
-		return &a.levels[a.col-colTree].cur
+	case col-colTree < len(a.levels):
+		return &a.levels[col-colTree].cur
 	}
 	return nil
 }
@@ -953,19 +976,29 @@ func (a *App) moveCursor(delta int) tea.Cmd {
 		return nil
 	}
 	before := c.pos
-	c.move(delta, a.focusedLen(), a.listHeight())
+	if vis, ok := a.visibleRows(a.col); ok {
+		a.moveFiltered(c, vis, delta)
+	} else {
+		c.move(delta, a.focusedLen(), a.listHeight())
+	}
 	if c.pos == before {
 		return nil
 	}
 	a.statusMsg = ""
+	return a.selectionMoved(a.col)
+}
+
+// selectionMoved reloads everything right of column col after its cursor
+// moved to another row.
+func (a *App) selectionMoved(col int) tea.Cmd {
 	switch {
-	case a.col == colSources:
-		a.snaps, a.snapsFor, a.levels = nil, "", nil
+	case col == colSources:
+		a.dropSnapshots()
 		return a.loadSnapshots()
-	case a.col == colSnapshots:
+	case col == colSnapshots:
 		return a.refreshFrom(0)
 	default:
-		return a.refreshFrom(a.col - colTree + 1)
+		return a.refreshFrom(col - colTree + 1)
 	}
 }
 
@@ -973,9 +1006,9 @@ func (a *App) moveCursor(delta int) tea.Cmd {
 func (a *App) keepCursors() {
 	h := a.listHeight()
 	a.srcCur.keep(h)
-	a.snapCur.keep(h)
+	a.keepVisible(colSnapshots)
 	for i := range a.levels {
-		a.levels[i].cur.keep(h)
+		a.keepVisible(colTree + i)
 	}
 }
 

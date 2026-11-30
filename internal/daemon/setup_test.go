@@ -53,8 +53,8 @@ func TestProbe(t *testing.T) {
 	}
 }
 
-// repository_setup for this machine: create makes a password, keeps it
-// (and the credentials) in the Keychain and returns it once; a machine
+// repository_setup for this host: create makes a password, keeps it
+// (and the credentials) in the Keychain and returns it once; a host
 // with a repository refuses; connecting checks the password first and
 // stores nothing when it's wrong.
 func TestSetupOwn(t *testing.T) {

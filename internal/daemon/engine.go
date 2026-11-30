@@ -1,5 +1,5 @@
 // Package daemon is charm-bak-daemon: the store, scheduler, job queue and
-// socket server for one machine, running every restic call behind the
+// socket server for one host, running every restic call behind the
 // Engine interface. The same code runs on the Mac (started by the menu
 // bar app) and on Linux remotes (under systemd).
 package daemon

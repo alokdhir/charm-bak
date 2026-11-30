@@ -9,14 +9,14 @@ import (
 	"charm-bak/internal/protocol"
 )
 
-// Adopting a machine's AWS key (aws_adopt) brings a key charm-bak didn't
+// Adopting a host's AWS key (aws_adopt) brings a key charm-bak didn't
 // make under its care, so it's rotated like one it did (rotate.go) and
-// removing the machine deletes its user. One AWS sign-in, since the key
+// removing the host deletes its user. One AWS sign-in, since the key
 // manager can only touch users under /charm-bak/:
 //
 //   - the user the key belongs to (asked of AWS by the key's ID) must be
-//     charm-bak-<machine>, the name charm-bak gives a machine's user;
-//   - the key manager is set up for the machine's bucket (its limit, the
+//     charm-bak-<host>, the name charm-bak gives a host's user;
+//   - the key manager is set up for the host's bucket (its limit, the
 //     bucket's boundary policy, included);
 //   - the user moves to /charm-bak/ (IAM changes a user's path in place),
 //     gets that boundary and the same folder-only policy a made user has;
@@ -68,7 +68,7 @@ func (c *Core) awsAdopt(ctx context.Context, p protocol.AWSAdoptParams) (protoco
 	return res, nil
 }
 
-// adoptee is a machine checked for adoption: its bucket and this Mac's
+// adoptee is a host checked for adoption: its bucket and this Mac's
 // copy of its key.
 type adoptee struct {
 	host, bucket string
@@ -96,14 +96,14 @@ func (c *Core) adopteeFor(host string) (adoptee, error) {
 	if !ok || id != "s3" || values["bucket"] == "" {
 		return adoptee{}, perr(protocol.ErrBadRequest, "%s's repository isn't in Amazon S3 (%s): only AWS keys are adopted.", host, loc)
 	}
-	env, err := c.machineKeyCopy(host)
+	env, err := c.hostKeyCopy(host)
 	if err != nil {
 		return adoptee{}, err
 	}
 	return adoptee{host: host, bucket: values["bucket"], env: env}, nil
 }
 
-// adoptOne adopts one machine's key with a signed-in session, returning
+// adoptOne adopts one host's key with a signed-in session, returning
 // when the key was made.
 func (c *Core) adoptOne(ctx context.Context, aenv []string, who awsIdentity, a adoptee) (time.Time, error) {
 	host, bucket, keyID := a.host, a.bucket, a.env["AWS_ACCESS_KEY_ID"]
@@ -126,9 +126,9 @@ func (c *Core) adoptOne(ctx context.Context, aenv []string, who awsIdentity, a a
 	}
 	boundary := "arn:aws:iam::" + who.Account + ":policy/" + boundaryName(bucket)
 	for _, args := range [][]string{
-		{"iam", "update-user", "--user-name", user, "--new-path", awsMachinePath},
+		{"iam", "update-user", "--user-name", user, "--new-path", awsHostPath},
 		{"iam", "put-user-permissions-boundary", "--user-name", user, "--permissions-boundary", boundary},
-		{"iam", "put-user-policy", "--user-name", user, "--policy-name", "charm-bak-bucket", "--policy-document", machinePolicy(bucket, host)},
+		{"iam", "put-user-policy", "--user-name", user, "--policy-name", "charm-bak-bucket", "--policy-document", hostPolicy(bucket, host)},
 	} {
 		if _, err := c.aws(ctx, aenv, args...); err != nil {
 			return time.Time{}, awsPerr(err)
@@ -157,13 +157,13 @@ func (c *Core) adoptOne(ctx context.Context, aenv []string, who awsIdentity, a a
 	if err := c.store.SetSetting(awsSettingMadeKeys, m); err != nil {
 		return time.Time{}, err
 	}
-	logf("AWS: adopted %s's key (user %s, now at %s with the %s limit)", host, user, awsMachinePath, bucket)
+	logf("AWS: adopted %s's key (user %s, now at %s with the %s limit)", host, user, awsHostPath, bucket)
 	return made, nil
 }
 
-// machineKeyCopy is this Mac's copy of host's AWS key, as environment:
+// hostKeyCopy is this Mac's copy of host's AWS key, as environment:
 // the credentials item, or a KEYID:SECRET item from before it.
-func (c *Core) machineKeyCopy(host string) (map[string]string, error) {
+func (c *Core) hostKeyCopy(host string) (map[string]string, error) {
 	if v, err := c.readSecret(envKeychainService, host); err == nil && v != "" {
 		env, err := decodeEnv(v)
 		if err == nil && env["AWS_ACCESS_KEY_ID"] != "" {

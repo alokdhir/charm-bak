@@ -3,7 +3,7 @@ import Foundation
 import UserNotifications
 
 /// macOS notifications for failed runs. Successes stay quiet. One
-/// notification per machine: failures that arrive within a few seconds of
+/// notification per host: failures that arrive within a few seconds of
 /// each other (several sources hitting the same locked repository) become
 /// one ("6 backups on pantry failed"), a repeat failure replaces it instead
 /// of stacking up, and it goes away once everything in it has had a good
@@ -13,7 +13,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
 
     private var center: UNUserNotificationCenter { .current() }
 
-    /// What's failing, per machine ("" is this one), keyed by source id or
+    /// What's failing, per host ("" is this one), keyed by source id or
     /// job kind; guarded by `queue`.
     private struct Failure { var title: String; var name: String; var error: String; var job: String }
     private var failing: [String: [String: Failure]] = [:]
@@ -40,7 +40,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
     func runFinished(_ run: Run, host: String?) {
         // Restores were started by hand, from the TUI, which says how they went.
         if run.kind == "restore" { return }
-        let machine = host ?? ""
+        let hostName = host ?? ""
         let key = run.source ?? run.kind
         // Removing something from past snapshots (Exclude in the TUI) is
         // long and asked for by hand: say when it's done, not only when
@@ -49,16 +49,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
             let (_, name) = Self.describe(run, host: host)
             let on = host.map { " on \($0)" } ?? ""
             post(id: "rewrite-" + run.job, title: "Past snapshots of \(name)\(on) cleaned up",
-                 body: "It's removed from them and the space is freed.", notice: Notice(host: machine, job: run.job))
+                 body: "It's removed from them and the space is freed.", notice: Notice(host: hostName, job: run.job))
         }
         switch run.status {
         case "ok":
             queue.async {
-                guard self.failing[machine]?.removeValue(forKey: key) != nil else { return }
-                if self.failing[machine]?.isEmpty ?? true {
-                    self.failing[machine] = nil
-                    self.pending.removeValue(forKey: machine)?.cancel()
-                    self.center.removeDeliveredNotifications(withIdentifiers: [Self.id(machine)])
+                guard self.failing[hostName]?.removeValue(forKey: key) != nil else { return }
+                if self.failing[hostName]?.isEmpty ?? true {
+                    self.failing[hostName] = nil
+                    self.pending.removeValue(forKey: hostName)?.cancel()
+                    self.center.removeDeliveredNotifications(withIdentifiers: [Self.id(hostName)])
                 }
             }
         case "failed", "incomplete":
@@ -66,11 +66,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
             // Incomplete is a warning: the snapshot exists, without some files.
             let title = run.status == "incomplete" ? Self.skippedTitle(run, name: name, host: host) : failedTitle
             queue.async {
-                self.failing[machine, default: [:]][key] = Failure(
+                self.failing[hostName, default: [:]][key] = Failure(
                     title: title, name: name, error: run.error.isEmpty ? "No details; see the TUI's run log." : run.error, job: run.job)
-                self.pending[machine]?.cancel()
-                let work = DispatchWorkItem { self.postFailures(machine) }
-                self.pending[machine] = work
+                self.pending[hostName]?.cancel()
+                let work = DispatchWorkItem { self.postFailures(hostName) }
+                self.pending[hostName] = work
                 self.queue.asyncAfter(deadline: .now() + Self.gather, execute: work)
             }
         default: // cancelled: someone did that on purpose
@@ -78,7 +78,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
         }
     }
 
-    private static func id(_ machine: String) -> String { "failed-" + machine }
+    private static func id(_ host: String) -> String { "failed-" + host }
 
     /// "Backup of home on pantry: 12 files skipped", as the TUI's ^N says.
     private static func skippedTitle(_ run: Run, name: String, host: String?) -> String {
@@ -87,22 +87,22 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
         return "Backup of \(name)\(host.map { " on \($0)" } ?? ""): \(files) skipped"
     }
 
-    /// On `queue`: one notification for everything failing on a machine.
-    private func postFailures(_ machine: String) {
-        pending[machine] = nil
-        let all = (failing[machine] ?? [:]).values.sorted { $0.name < $1.name }
+    /// On `queue`: one notification for everything failing on a host.
+    private func postFailures(_ host: String) {
+        pending[host] = nil
+        let all = (failing[host] ?? [:]).values.sorted { $0.name < $1.name }
         guard let first = all.first else { return }
         if all.count == 1 {
-            post(id: Self.id(machine), title: first.title, body: first.error, notice: Notice(host: machine, job: first.job))
+            post(id: Self.id(host), title: first.title, body: first.error, notice: Notice(host: host, job: first.job))
             return
         }
-        let on = machine.isEmpty ? "" : " on \(machine)"
+        let on = host.isEmpty ? "" : " on \(host)"
         let names = all.map(\.name).joined(separator: ", ")
         let errors = Set(all.map(\.error))
         let why = errors.count == 1 ? first.error : "Different reasons; see the TUI's run log."
         // Several: a click opens the list, where they're together.
-        post(id: Self.id(machine), title: "\(all.count) backups\(on) need attention", body: names + "\n" + why,
-             notice: Notice(host: machine, job: ""))
+        post(id: Self.id(host), title: "\(all.count) backups\(on) need attention", body: names + "\n" + why,
+             notice: Notice(host: host, job: ""))
     }
 
     /// The title for one failure ("Backup of videos on pantry failed") and

@@ -12,7 +12,7 @@ import (
 // onto this Mac work as for any source. What changes the remote or reads
 // its disk (add, edit, remove, back up now, pin, note, exclude, diff)
 // needs it: those say so in a dialog instead of starting, and their
-// action-bar buttons are dimmed. An action says it needs its machine by
+// action-bar buttons are dimmed. An action says it needs its host by
 // naming itself in action.needs; the dimming and the dialog both read that.
 
 // hostDown reports whether host is a remote that isn't answering.
@@ -44,7 +44,7 @@ func (a *App) hostUp(host, what string) bool {
 	return false
 }
 
-// selectionHost is the machine the focused selection belongs to: the
+// selectionHost is the host the focused selection belongs to: the
 // header's, or the selected source's.
 func (a *App) selectionHost() string {
 	r, ok := a.selRow()
@@ -54,7 +54,7 @@ func (a *App) selectionHost() string {
 	return r.host
 }
 
-// blocked reports whether act can't run now because its machine is
+// blocked reports whether act can't run now because its host is
 // offline: it's drawn dimmed, and its key opens the dialog.
 func (a *App) blocked(act action) bool {
 	return act.needs != "" && a.hostDown(a.selectionHost())

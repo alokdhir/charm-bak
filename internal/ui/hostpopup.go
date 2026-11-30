@@ -16,13 +16,13 @@ import (
 	"charm-bak/internal/ui/styles"
 )
 
-// machinePopup is Edit on a machine's header: the defaults its sources
+// hostPopup is Edit on a host's header: the defaults its sources
 // inherit unless they set their own (schedule, retention, skip
 // patterns), and, for a remote, an Address tab: where it's reached, and
 // Repair. Its repository's details are the header's hero and info popup
 // (Alok, 2026-11-24: a popup of read-only details on its own key was a
 // dead end). Tab switches tabs.
-type machinePopup struct {
+type hostPopup struct {
 	tab     int // mpDefaults or mpAddress
 	loading bool
 	loadErr error // the defaults couldn't be read: the tab says why, nothing to edit
@@ -52,8 +52,8 @@ const (
 // defaultScheduleChoices are scheduleChoices without "the default".
 func defaultScheduleChoices() []int64 { return scheduleChoices[1:] }
 
-// Both carry the machine they're about: Esc is allowed while one is on
-// its way, so it can arrive with another machine's popup open.
+// Both carry the host they're about: Esc is allowed while one is on
+// its way, so it can arrive with another host's popup open.
 type repoLoadedMsg struct {
 	host string
 	res  protocol.RepositoryResult
@@ -66,10 +66,10 @@ type defaultsSavedMsg struct {
 	err  error
 }
 
-// startMachine opens host's popup at tab.
-func (a *App) startMachine(host string, tab int) tea.Cmd {
+// startHost opens host's popup at tab.
+func (a *App) startHost(host string, tab int) tea.Cmd {
 	h := a.findHost(host)
-	p := &machinePopup{loading: true, host: host, remote: !h.Local && a.isRemote(host), repo: a.repo.ForHost(host), skip: newPatternList(nil, ""), buttons: newFormButtons("Save")}
+	p := &hostPopup{loading: true, host: host, remote: !h.Local && a.isRemote(host), repo: a.repo.ForHost(host), skip: newPatternList(nil, ""), buttons: newFormButtons("Save")}
 	if p.remote {
 		p.addr = newHostForm(host, h.Address)
 		if tab == mpAddress {
@@ -84,25 +84,25 @@ func (a *App) startMachine(host string, tab int) tea.Cmd {
 	})
 }
 
-// startMachineEdit is Edit on the selected header.
-func (a *App) startMachineEdit() tea.Cmd {
+// startHostEdit is Edit on the selected header.
+func (a *App) startHostEdit() tea.Cmd {
 	h, ok := a.selHost()
 	if !ok {
 		return nil
 	}
-	return a.startMachine(h.Name, mpDefaults)
+	return a.startHost(h.Name, mpDefaults)
 }
 
-// startHostEdit opens the selected remote's Address tab.
-func (a *App) startHostEdit() tea.Cmd {
+// startAddressEdit opens the selected remote's Address tab.
+func (a *App) startAddressEdit() tea.Cmd {
 	r, ok := a.selRow()
 	if !ok || !a.isRemote(r.host) {
 		return nil
 	}
-	return a.startMachine(r.host, mpAddress)
+	return a.startHost(r.host, mpAddress)
 }
 
-func (p *machinePopup) setDefaults(d protocol.Defaults) {
+func (p *hostPopup) setDefaults(d protocol.Defaults) {
 	every := int64(0)
 	if d.Schedule != nil {
 		every = d.Schedule.Every
@@ -126,7 +126,7 @@ const (
 	mpButtons  = mpSkip + 1
 )
 
-func (p *machinePopup) fields() []int {
+func (p *hostPopup) fields() []int {
 	fs := []int{mpSchedule, mpKeep}
 	if p.keep != nil && p.keep.custom() {
 		for i := range 6 {
@@ -137,14 +137,14 @@ func (p *machinePopup) fields() []int {
 }
 
 // count is the focused custom count's input, nil elsewhere.
-func (p *machinePopup) count() *textinput.Model {
+func (p *hostPopup) count() *textinput.Model {
 	if p.tab == mpDefaults && p.keep != nil && p.field >= mpCount0 && p.field < mpSkip {
 		return &p.keep.counts[p.field-mpCount0]
 	}
 	return nil
 }
 
-func (p *machinePopup) typing() bool {
+func (p *hostPopup) typing() bool {
 	switch {
 	case p.tab == mpAddress:
 		return p.addr.typing()
@@ -154,7 +154,7 @@ func (p *machinePopup) typing() bool {
 	return p.count() != nil
 }
 
-func (p *machinePopup) focus() tea.Cmd {
+func (p *hostPopup) focus() tea.Cmd {
 	if p.keep != nil {
 		for i := range p.keep.counts {
 			p.keep.counts[i].Blur()
@@ -179,7 +179,7 @@ func (p *machinePopup) focus() tea.Cmd {
 
 // move goes delta fields along, entering the skip list from the side
 // it's coming from.
-func (p *machinePopup) move(delta int) tea.Cmd {
+func (p *hostPopup) move(delta int) tea.Cmd {
 	fs := p.fields()
 	i := slices.Index(fs, p.field)
 	p.field = fs[min(max(i+delta, 0), len(fs)-1)]
@@ -193,11 +193,11 @@ func (p *machinePopup) move(delta int) tea.Cmd {
 	return cmd
 }
 
-func (p *machinePopup) update(a *App, msg tea.Msg) tea.Cmd {
+func (p *hostPopup) update(a *App, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case repoLoadedMsg:
 		if msg.host != p.host || !p.loading {
-			return nil // another machine's, asked for by a popup since closed
+			return nil // another host's, asked for by a popup since closed
 		}
 		p.loading, p.loadErr = false, msg.err
 		if msg.err == nil {
@@ -243,7 +243,7 @@ func (p *machinePopup) update(a *App, msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-func (p *machinePopup) key(a *App, msg tea.KeyPressMsg) tea.Cmd {
+func (p *hostPopup) key(a *App, msg tea.KeyPressMsg) tea.Cmd {
 	if p.field == mpSkip {
 		if cmd, used := p.skip.key(msg); used {
 			p.err = nil
@@ -304,7 +304,7 @@ func (p *machinePopup) key(a *App, msg tea.KeyPressMsg) tea.Cmd {
 	return cmd
 }
 
-func (p *machinePopup) save(a *App) tea.Cmd {
+func (p *hostPopup) save(a *App) tea.Cmd {
 	if !a.hostUp(p.host, "Changing its defaults") {
 		return nil
 	}
@@ -338,7 +338,7 @@ func (a *App) followers(host, field string) int {
 // view keeps the same height on both tabs, so tabbing between them never
 // reshapes or moves the popup: the shorter tab is padded above its status
 // line and hints. Heights are measured wrapped at the popup's width.
-func (p *machinePopup) view(a *App) string {
+func (p *hostPopup) view(a *App) string {
 	inner := popupInnerWidth(a.width)
 	height := func(tab int) int {
 		return lipgloss.Height(lipgloss.NewStyle().Width(inner).Render(p.body(a, tab) + p.footer(a, tab)))
@@ -353,7 +353,7 @@ func (p *machinePopup) view(a *App) string {
 }
 
 // footer is the status line and key hints under a tab's body.
-func (p *machinePopup) footer(a *App, tab int) string {
+func (p *hostPopup) footer(a *App, tab int) string {
 	if tab == mpAddress {
 		return p.addr.footer()
 	}
@@ -387,7 +387,7 @@ func (p *machinePopup) footer(a *App, tab int) string {
 }
 
 // fieldHelp explains the focused Defaults field.
-func (p *machinePopup) fieldHelp(a *App) string {
+func (p *hostPopup) fieldHelp(a *App) string {
 	switch {
 	case p.field == mpSchedule:
 		return fmt.Sprintf("How often sources back up unless they set their own; %s follow it.", pluralize(a.followers(p.host, "schedule"), "source"))
@@ -403,7 +403,7 @@ func (p *machinePopup) fieldHelp(a *App) string {
 
 // body is a tab's heading and fields, everything above the status line and
 // key hints.
-func (p *machinePopup) body(a *App, tab int) string {
+func (p *hostPopup) body(a *App, tab int) string {
 	inner := popupInnerWidth(a.width)
 	vw := inner - formLabelWidth
 	var b formBuilder
@@ -438,7 +438,7 @@ func (p *machinePopup) body(a *App, tab int) string {
 		return b.String()
 	}
 	if p.keep == nil {
-		// The machine didn't answer with its defaults. For a remote the
+		// The host didn't answer with its defaults. For a remote the
 		// Address tab still works: a changed address is the usual reason.
 		why := "its daemon didn't answer"
 		if p.loadErr != nil {

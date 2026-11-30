@@ -1,4 +1,4 @@
-// Command charm-bak-daemon runs one machine's backups: it keeps the
+// Command charm-bak-daemon runs one host's backups: it keeps the
 // sources, schedule and history, runs restic, and serves the TUI and the
 // menu bar app on a Unix socket (docs/protocol.md). On the Mac the menu
 // bar app starts it; on Linux, systemd does.
@@ -23,7 +23,7 @@ import (
 	"charm-bak/internal/daemon"
 )
 
-const version = "0.7.0"
+const version = "0.8.0"
 
 // selfPath is this executable's path, read at startup: after an update
 // renames a new file over it, Linux reports the running one as deleted.
@@ -62,7 +62,7 @@ func run() (restart bool) {
 	env := flag.Bool("env", false, `print the repository as shell exports and exit, for running restic by hand: eval "$(charm-bak-daemon -env)"; secrets are read from the Keychain when the exports run, never printed`)
 	exports := flag.Bool("exports", false, "read a stored credential set on stdin and print it as shell exports (what -env's eval line runs)")
 	withParent := flag.Bool("exit-with-parent", false, "shut down when stdin closes: the menu bar app holds the other end, so the daemon never outlives it, however the app ends")
-	name := flag.String("name", daemon.HostName(), "this machine's name, as paired daemons and the TUI know it")
+	name := flag.String("name", daemon.HostName(), "this host's name, as paired daemons and the TUI know it")
 	identity := flag.String("identity", daemon.DefaultIdentityPath(), "this daemon's key for pairing (created if missing)")
 	listen := flag.String("listen", "", fmt.Sprintf("serve paired controllers over mutual TLS on this address (a remote: \":%d\")", daemon.RemotePort))
 	showPin := flag.Bool("pin", false, "print this daemon's key pin and exit")

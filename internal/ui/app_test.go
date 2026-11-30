@@ -123,7 +123,7 @@ func onFormButtons(m modal) bool {
 	switch f := m.(type) {
 	case *sourceForm:
 		return f.field == ffButtons
-	case *machinePopup:
+	case *hostPopup:
 		if f.tab == mpAddress {
 			return f.addr.stop == hfButtons
 		}

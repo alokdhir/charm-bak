@@ -13,9 +13,9 @@ import (
 	"charm-bak/internal/ui/styles"
 )
 
-// hostForm is a remote's Address tab (machinePopup): where it's reached,
+// hostForm is a remote's Address tab (hostPopup): where it's reached,
 // for when its address changed. The pairing (its key) stays, so this can
-// only point at the same machine. Below the address, Repair: the command
+// only point at the same host. Below the address, Repair: the command
 // that reinstalls the remote's daemon (addRemote's repair screen), and
 // the Save and Cancel buttons. Enter on the address goes to Save.
 type hostForm struct {
@@ -41,7 +41,7 @@ func newHostForm(host, addr string) *hostForm {
 func (f *hostForm) onAddress() bool { return f.stop == hfAddress }
 
 type hostSetMsg struct {
-	name string // the machine asked about
+	name string // the host asked about
 	host protocol.Host
 	err  error
 }
@@ -128,7 +128,7 @@ func (f *hostForm) body(a *App, inner int) string {
 	f.addr.SetWidth(inner)
 	b.WriteString(styles.FieldLabelStyle().Render("Address") + "\n")
 	b.WriteString(f.addr.View() + "\n")
-	b.WriteString(styles.MutedStyle().Width(inner).Render("Where this Mac reaches "+f.host+"'s daemon: a name or IP, with :port if not 7457. The pairing stays, so it only connects if the same machine answers.") + "\n\n")
+	b.WriteString(styles.MutedStyle().Width(inner).Render("Where this Mac reaches "+f.host+"'s daemon: a name or IP, with :port if not 7457. The pairing stays, so it only connects if the same host answers.") + "\n\n")
 	label := "Repair " + f.host + "…"
 	if f.stop == hfRepair {
 		b.WriteString(styles.SelectedStyle().Render("▸ "+label) + "\n")

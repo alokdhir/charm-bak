@@ -18,17 +18,17 @@ import (
 // Background jobs and notifications, after charm-aws: the footer's left
 // end says what's running (^T lists it), and ^N lists past notifications.
 // The notifications themselves are the Mac's (the menu bar app posts
-// them); the list here is rebuilt from each machine's run history, so it
+// them); the list here is rebuilt from each host's run history, so it
 // covers what happened while the TUI was closed.
 
-// task is a job running on some machine.
+// task is a job running on some host.
 type task struct {
 	host     string
 	job      protocol.Job
 	progress *protocol.Progress
 }
 
-// tasks is every running job: this machine's, then the remotes' by name.
+// tasks is every running job: this host's, then the remotes' by name.
 func (a *App) tasks() []task {
 	var ts []task
 	if a.job != nil {
@@ -205,6 +205,9 @@ func (a *App) goToSource(host, id string) tea.Cmd {
 			k := sourceKey(s)
 			delete(a.collapsed, host)
 			a.col, a.area = colSources, areaColumns
+			if a.rowIndex(k) < 0 {
+				a.srcFilter = "" // a filter was hiding it
+			}
 			if i := a.rowIndex(k); i >= 0 {
 				a.srcCur.pos = i
 				a.srcCur.move(0, len(a.srcRows()), a.listHeight())
@@ -213,7 +216,7 @@ func (a *App) goToSource(host, id string) tea.Cmd {
 				}
 				// As moving the cursor there would: the snapshots and
 				// files on screen belong to the source that was selected.
-				a.snaps, a.snapsFor, a.levels = nil, "", nil
+				a.dropSnapshots()
 				a.snapCur = cursor{}
 				return a.loadSnapshots()
 			}
@@ -241,7 +244,7 @@ type noticeList struct {
 	want    *protocol.Notice
 	loading bool
 	list    []notice
-	errs    []string // machines whose history didn't load
+	errs    []string // hosts whose history didn't load
 	cur     int
 	top     int
 }
@@ -385,7 +388,7 @@ const noticeRows = 4
 func (m *noticeList) view(a *App) string {
 	inner := popupInnerWidth(a.width)
 	// Room for the title (2), the hints (1), the border (2), and the
-	// note on machines that didn't answer (2).
+	// note on hosts that didn't answer (2).
 	fits := max((a.modalHeight()-7)/noticeRows, 1)
 	m.cur = min(m.cur, max(len(m.list)-1, 0))
 	if m.cur < m.top {
@@ -403,7 +406,7 @@ func (m *noticeList) view(a *App) string {
 	body := 0
 	switch {
 	case m.loading:
-		b.WriteString(styles.MutedStyle().Render(a.spinFrame()+" reading each machine's history…") + "\n\n")
+		b.WriteString(styles.MutedStyle().Render(a.spinFrame()+" reading each host's history…") + "\n\n")
 		body = 2
 	case len(m.list) == 0:
 		b.WriteString(styles.MutedStyle().Width(inner).Render(fmt.Sprintf("No failures in the last %d days.", noticeDays)) + "\n\n")

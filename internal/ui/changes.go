@@ -15,7 +15,7 @@ import (
 // startChanges opens the list of what the selected snapshot changed from
 // the one before it (c in Snapshots): every path added, removed or
 // changed, through the whole tree. It reads the repository, so it works
-// for a machine that's offline. The oldest snapshot has nothing before
+// for a host that's offline. The oldest snapshot has nothing before
 // it: everything in it is new.
 func (a *App) startChanges() tea.Cmd {
 	i := a.snapCur.pos

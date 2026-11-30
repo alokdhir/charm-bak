@@ -45,7 +45,7 @@ func TestAdoptKey(t *testing.T) {
 	}
 }
 
-// A key whose user isn't charm-bak-<machine>, or a repository that isn't
+// A key whose user isn't charm-bak-<host>, or a repository that isn't
 // in S3, isn't adopted, and nothing in IAM changes.
 func TestAdoptRefused(t *testing.T) {
 	c, f, k := awsCore(t)
@@ -65,7 +65,7 @@ func TestAdoptRefused(t *testing.T) {
 	}
 }
 
-// Several machines take one sign-in; one that fails doesn't stop the
+// Several hosts take one sign-in; one that fails doesn't stop the
 // others.
 func TestAdoptSeveralOneSignIn(t *testing.T) {
 	c, f, k := awsCore(t)

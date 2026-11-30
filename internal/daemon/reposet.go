@@ -118,7 +118,7 @@ func (c *Core) repositoryChanged() {
 }
 
 // probeRepository is repository_probe: what's at a location, with these
-// credentials, on this machine.
+// credentials, on this host.
 func (c *Core) probeRepository(ctx context.Context, p protocol.RepositoryProbeParams) (protocol.RepositoryProbeResult, error) {
 	if strings.TrimSpace(p.Location) == "" {
 		return protocol.RepositoryProbeResult{}, perr(protocol.ErrBadRequest, "repository_probe needs a location.")
@@ -130,11 +130,11 @@ func (c *Core) probeRepository(ctx context.Context, p protocol.RepositoryProbePa
 	return protocol.RepositoryProbeResult{State: res.State, Message: res.Message}, nil
 }
 
-// setupRepository is repository_setup, on the controller: a machine's
-// repository from the setup flow. For this machine on macOS the secrets
+// setupRepository is repository_setup, on the controller: a host's
+// repository from the setup flow. For this host on macOS the secrets
 // go into the Keychain (charm-bak-env/<name>, charm-bak-repo/<name>);
 // for a remote a copy stays here the same way and repository_set sends
-// them over the paired connection. A machine that has a repository
+// them over the paired connection. A host that has a repository
 // keeps it: changing where backups go isn't this.
 func (c *Core) setupRepository(ctx context.Context, p protocol.RepositorySetupParams) (protocol.RepositorySetupResult, error) {
 	host := p.Host
@@ -284,7 +284,7 @@ func (c *Core) setupRemote(ctx context.Context, host string, p protocol.Reposito
 			logf("couldn't keep %s's credentials here: %v", host, err)
 		}
 	}
-	// This machine reads the remote's backups itself from here on
+	// This host reads the remote's backups itself from here on
 	// (remoteread.go): where they are, and that it now has the secrets.
 	// The location this Mac chose is kept apart from what the remote
 	// reports later, and reads use it (remoteLocation).
@@ -298,7 +298,7 @@ func (c *Core) setupRemote(ctx context.Context, host string, p protocol.Reposito
 	return out, nil
 }
 
-// readSecret and addSecret reach this machine's secret store; tests
+// readSecret and addSecret reach this host's secret store; tests
 // replace them.
 func (c *Core) readSecret(service, account string) (string, error) {
 	if c.secrets != nil {

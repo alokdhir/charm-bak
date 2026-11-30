@@ -20,15 +20,15 @@ import (
 // folder, or in place) and, in place, what to do with files on disk.
 // Copies never overwrite; replacing in place asks first.
 //
-// A remote's snapshot can land on either machine ("Restore to"): on the
+// A remote's snapshot can land on either host ("Restore to"): on the
 // remote, its own daemon restores (a full path there, or in place); on
 // this Mac, this Mac's daemon reads the remote's repository itself and
 // writes a copy in a folder here (RestoreParams.From), which is the only
 // choice while the remote is offline.
 type restoreForm struct {
 	n        node
-	host     string // the source's machine
-	remote   bool   // host is another machine
+	host     string // the source's host
+	remote   bool   // host is another host
 	offline  bool   // and it isn't answering: only this Mac can restore
 	here     bool   // a remote's snapshot, restored onto this Mac
 	home     string // this Mac's home, for ~ in a folder here
@@ -36,8 +36,8 @@ type restoreForm struct {
 	field    int
 	inPlace  bool
 	replace  bool // in place: overwrite files that differ
-	// folder is the copy's folder on the machine it lands on: one input
-	// per machine, so switching "Restore to" keeps what was typed.
+	// folder is the copy's folder on the host it lands on: one input
+	// per host, so switching "Restore to" keeps what was typed.
 	folderHere, folderThere textinput.Model
 	buttons                 formButtons
 	err                     error
@@ -45,7 +45,7 @@ type restoreForm struct {
 }
 
 const (
-	rfTo = iota // a remote's snapshot: which machine
+	rfTo = iota // a remote's snapshot: which host
 	rfWhere
 	rfFolder
 	rfExisting
@@ -55,7 +55,7 @@ const (
 // local reports whether the restore writes this Mac's disk.
 func (f *restoreForm) local() bool { return !f.remote || f.here }
 
-// folder is the input for the machine the restore lands on.
+// folder is the input for the host the restore lands on.
 func (f *restoreForm) folder() *textinput.Model {
 	if f.local() {
 		return &f.folderHere
@@ -347,7 +347,7 @@ func (f *restoreForm) view(a *App) string {
 		return styles.FieldValueStyle().Render(text)
 	}
 
-	// The snapshot's paths are the source machine's: ~ only for this Mac's.
+	// The snapshot's paths are the source host's: ~ only for this Mac's.
 	row(-1, "From", styles.FieldValueStyle().Render(midTrunc(shortPath(a.homeFor(f.host), f.n.path), vw)))
 	row(-1, "Snapshot", styles.FieldValueStyle().Render(stamp(a.now(), f.snapTime)))
 	if f.remote {

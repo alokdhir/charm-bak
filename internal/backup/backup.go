@@ -17,7 +17,7 @@ import (
 // Repo is everything the TUI asks of the app.
 type Repo interface {
 	Status(ctx context.Context) (protocol.StatusResult, error)
-	// Hosts is the daemon's own machine first, then its paired remotes.
+	// Hosts is the daemon's own host first, then its paired remotes.
 	Hosts(ctx context.Context) ([]protocol.Host, error)
 	// ForHost is a Repo whose calls go to host's daemon (relayed by this
 	// one); this Repo itself for its own host or "".
@@ -59,7 +59,7 @@ type Repo interface {
 	// SetupRepository sets up p.Host's repository (this daemon's own, or
 	// a paired remote's). Call it on the controller, not a ForHost Repo.
 	SetupRepository(ctx context.Context, p protocol.RepositorySetupParams) (protocol.RepositorySetupResult, error)
-	// PairStart starts pairing a new machine: the command to run on it.
+	// PairStart starts pairing a new host: the command to run on it.
 	PairStart(ctx context.Context, p protocol.PairStartParams) (protocol.PairStartResult, error)
 	// HostRepair: the command that reinstalls a paired remote's daemon.
 	HostRepair(ctx context.Context, name string) (protocol.PairStartResult, error)
@@ -87,7 +87,7 @@ type Repo interface {
 	NoticeTake(ctx context.Context) (*protocol.Notice, error)
 	// RotateKey queues replacing host's AWS key (one charm-bak made) with
 	// a new one; host "" is this Mac. Asked of this Mac's daemon, which
-	// holds the key manager, whichever machine it's for.
+	// holds the key manager, whichever host it's for.
 	RotateKey(ctx context.Context, host string) (protocol.Job, error)
 	// AWSAdopt brings hosts' AWS keys (ones charm-bak didn't make) under
 	// its care, with one browser sign-in; "" is this Mac.

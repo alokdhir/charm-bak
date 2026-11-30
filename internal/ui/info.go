@@ -176,7 +176,7 @@ func (a *App) infoFieldAt(x, y int) (infoField, bool) {
 	return a.infoFields()[owner[line]], true
 }
 
-// infoKeyHint is the one action a machine's info has of its own:
+// infoKeyHint is the one action a host's info has of its own:
 // rotating its AWS key when charm-bak manages it, adopting it when it
 // could; nothing for any other key, or one that isn't AWS.
 func (a *App) infoKeyHint() string {
@@ -193,7 +193,7 @@ func (a *App) infoKeyHint() string {
 	return ""
 }
 
-// selKeyManaged reports whether the selected header's machine has an AWS
+// selKeyManaged reports whether the selected header's host has an AWS
 // key charm-bak manages (made or adopted), the only kind it rotates.
 func (a *App) selKeyManaged() bool {
 	h, ok := a.selHost()

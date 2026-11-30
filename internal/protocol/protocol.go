@@ -16,7 +16,7 @@ import (
 // Version is the protocol version this client speaks.
 const Version = 1
 
-// SocketPath is where the daemon listens on this machine: in the app's
+// SocketPath is where the daemon listens on this host: in the app's
 // support folder on the Mac; on Linux under /run for the root service
 // (the usual remote), else the user's runtime directory.
 func SocketPath() string {
@@ -128,7 +128,7 @@ const (
 type Source struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// Host is the machine the source backs up, which runs its daemon:
+	// Host is the host the source backs up, which runs its daemon:
 	// filled in by the daemon that answers (its own name, or a remote's
 	// when relaying).
 	Host      string    `json:"host"`
@@ -194,7 +194,7 @@ const (
 	// KindRewrite removes paths from a source's existing snapshots
 	// (source_rewrite), then prunes.
 	KindRewrite = "rewrite"
-	// KindRotate replaces a machine's AWS key with a new one (key_rotate,
+	// KindRotate replaces a host's AWS key with a new one (key_rotate,
 	// or every 90 days): only keys charm-bak made.
 	KindRotate = "rotate"
 )
@@ -415,9 +415,9 @@ type RestoreParams struct {
 	Target    string   `json:"target"`
 	Overwrite string   `json:"overwrite"`
 	// From names a paired remote whose repository to restore from, onto
-	// the machine handling the request (the controller reads every
+	// the host handling the request (the controller reads every
 	// remote's repository itself). Target must then be an absolute path:
-	// there is no original place here. Empty: this machine's repository.
+	// there is no original place here. Empty: this host's repository.
 	From string `json:"from,omitempty"`
 }
 
@@ -603,7 +603,7 @@ const (
 
 // RepositoryProbeParams asks a daemon what's at a location, using these
 // credentials, before anything is saved. Sent with the request's host,
-// so it runs on the machine that will use the repository (its network,
+// so it runs on the host that will use the repository (its network,
 // its drives, its SSH keys).
 type RepositoryProbeParams struct {
 	Location string            `json:"location"`
@@ -617,13 +617,13 @@ type RepositoryProbeResult struct {
 	Message string `json:"message,omitempty"`
 }
 
-// RepositorySetupParams sets up a machine's repository from the setup
-// flow, on this machine's daemon (the controller): for itself, or for a
+// RepositorySetupParams sets up a host's repository from the setup
+// flow, on this host's daemon (the controller): for itself, or for a
 // paired remote, which it sends the secrets to. Init creates it (a new
 // password is made unless one is given); otherwise password opens one
-// already there. Refused when the machine already has a repository.
+// already there. Refused when the host already has a repository.
 type RepositorySetupParams struct {
-	Host     string            `json:"host"` // "" or this machine's name for itself
+	Host     string            `json:"host"` // "" or this host's name for itself
 	Location string            `json:"location"`
 	Env      map[string]string `json:"env,omitempty"`
 	Password string            `json:"password,omitempty"`
@@ -632,8 +632,8 @@ type RepositorySetupParams struct {
 
 // RepositorySetupResult is the new repository, and, when one was made,
 // its password: shown once so the user can keep a copy somewhere other
-// than this machine. Without it the backups can't be read if the
-// machine is lost.
+// than this host. Without it the backups can't be read if the
+// host is lost.
 type RepositorySetupResult struct {
 	Repository *RepositoryInfo `json:"repository"`
 	Password   string          `json:"password,omitempty"`
@@ -706,7 +706,7 @@ type DefaultsSetParams struct {
 	Excludes  *[]string  `json:"excludes,omitempty"` // [] clears them
 }
 
-// Host is a machine whose daemon this one can reach: itself, or a paired
+// Host is a host whose daemon this one can reach: itself, or a paired
 // remote it relays to.
 type Host struct {
 	Name     string     `json:"name"`
@@ -715,25 +715,25 @@ type Host struct {
 	State    string     `json:"state"`   // "ok" or "unreachable"
 	Error    string     `json:"error"`   // why it's unreachable
 	LastSeen *time.Time `json:"last_seen"`
-	// KeyMade is when charm-bak made the AWS key this machine uses (it's
+	// KeyMade is when charm-bak made the AWS key this host uses (it's
 	// rotated 90 days on); nil when it uses one it was given.
 	KeyMade *time.Time `json:"key_made,omitempty"`
 }
 
-// AWSAdoptParams names the machines whose AWS keys (ones charm-bak
+// AWSAdoptParams names the hosts whose AWS keys (ones charm-bak
 // didn't make) to bring under charm-bak's care, all with one sign-in
 // ("" is the controller's own).
 type AWSAdoptParams struct {
 	Hosts []string `json:"hosts"`
 }
 
-// AWSAdoptResult says how each machine's adoption went.
+// AWSAdoptResult says how each host's adoption went.
 type AWSAdoptResult struct {
 	Adopted []AdoptedKey `json:"adopted"`
 	Failed  []HostError  `json:"failed"`
 }
 
-// AdoptedKey is a machine whose key was adopted: its IAM user and when
+// AdoptedKey is a host whose key was adopted: its IAM user and when
 // the key was made (it's rotated 90 days on).
 type AdoptedKey struct {
 	Host    string    `json:"host"`
@@ -741,13 +741,13 @@ type AdoptedKey struct {
 	KeyMade time.Time `json:"key_made"`
 }
 
-// HostError is one machine's failure in a request about several.
+// HostError is one host's failure in a request about several.
 type HostError struct {
 	Host  string `json:"host"`
 	Error string `json:"error"`
 }
 
-// KeyRotateParams names the machine whose AWS key to replace ("" is the
+// KeyRotateParams names the host whose AWS key to replace ("" is the
 // controller's own).
 type KeyRotateParams struct {
 	Host string `json:"host"`
@@ -859,7 +859,7 @@ const (
 	AWSStepSignedIn = "signed_in" // the browser sign-in finished
 	AWSStepBucket   = "bucket"    // the bucket is there
 	AWSStepManager  = "manager"   // the key manager and its boundary are set up
-	AWSStepUser     = "user"      // the machine's user and key are made
+	AWSStepUser     = "user"      // the host's user and key are made
 	AWSStepKeyWorks = "key_works" // AWS accepts the new key
 )
 

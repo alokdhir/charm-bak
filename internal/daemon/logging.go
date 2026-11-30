@@ -10,7 +10,7 @@ import (
 
 // The daemon's own log: daemon.log beside its database (the state
 // directory), on every platform, so what a daemon did can be read on the
-// machine without any service manager. It rolls over to daemon.log.1 at
+// host without any service manager. It rolls over to daemon.log.1 at
 // logMax. Lines also go to stderr (a Linux service's journal, a
 // terminal), except when stderr already is this file: the Mac app sends
 // the daemon's stderr there, for crashes.

@@ -299,15 +299,15 @@ func TestSetupEveryBackendEveryField(t *testing.T) {
 	}
 }
 
-// Edit on a machine whose daemon doesn't answer with its repository
+// Edit on a host whose daemon doesn't answer with its repository
 // says so instead of crashing, on both tabs, and Tab still reaches the
 // Address tab.
-func TestMachinePopupWhenLoadFails(t *testing.T) {
+func TestHostPopupWhenLoadFails(t *testing.T) {
 	a, pantry := newRemoteApp(t)
 	pantry.FailRepository(&protocol.Error{Code: protocol.ErrHostUnreachable, Message: "pantry isn't answering"})
 	cursorTo(t, a, "#pantry")
 	press(a, "e")
-	p, ok := a.modal.(*machinePopup)
+	p, ok := a.modal.(*hostPopup)
 	if !ok {
 		t.Fatalf("e: modal %T", a.modal)
 	}
@@ -340,12 +340,12 @@ func TestMachinePopupWhenLoadFails(t *testing.T) {
 	}
 }
 
-// One machine's late answer doesn't land in another machine's popup.
-func TestMachinePopupDropsOtherMachinesReplies(t *testing.T) {
+// One host's late answer doesn't land in another host's popup.
+func TestHostPopupDropsOtherHostsReplies(t *testing.T) {
 	a, pantry := newRemoteApp(t)
 	cursorTo(t, a, "#studio")
 	press(a, "e")
-	p := a.modal.(*machinePopup)
+	p := a.modal.(*hostPopup)
 	mine := p.schedule
 	theirs, _ := pantry.Repository(t.Context())
 	theirs.Defaults.Schedule = &protocol.Schedule{Every: 24 * 3600}
@@ -394,7 +394,7 @@ func TestPickerKeysBeforeListing(t *testing.T) {
 
 // A copy restored from a remote's snapshot lands on the remote: the
 // folder is a full path there, never this Mac's home, and the popup says
-// which machine.
+// which host.
 func TestRestoreFromRemoteNamesItsDisk(t *testing.T) {
 	a, pantry := newRemoteApp(t)
 	src, _ := pantry.Sources(t.Context())
@@ -443,7 +443,7 @@ func TestAddOnRemoteShowsItsDefaults(t *testing.T) {
 	drain(a, a.loadSources())
 	_, mine := a.defaultPolicy(a.localHost())
 	if mine == month {
-		t.Fatal("fixture: both machines default to 1 month")
+		t.Fatal("fixture: both hosts default to 1 month")
 	}
 	f := a.newSourceForm("pantry", nil, backup.NewSelection())
 	if f.host != "pantry" || f.keep.def != month || f.keep.text() != "default (1 month)" {
@@ -539,21 +539,21 @@ func TestLongSkipListsFit(t *testing.T) {
 		}
 		press(a, "esc")
 
-		// The machine's defaults, with as many.
+		// The host's defaults, with as many.
 		if _, err := a.repo.SetDefaults(t.Context(), protocol.DefaultsSetParams{Excludes: &many}); err != nil {
 			t.Fatal(err)
 		}
-		p := openMachine(t, a)
-		checkFrame(t, a, w, h, fmt.Sprintf("machine popup %dx%d", w, h))
+		p := openHost(t, a)
+		checkFrame(t, a, w, h, fmt.Sprintf("host popup %dx%d", w, h))
 		for p.field != mpSkip {
 			press(a, "down")
 		}
 		for range 20 {
 			press(a, "down")
-			checkFrame(t, a, w, h, fmt.Sprintf("machine popup %dx%d, skip row %d", w, h, p.skip.cur))
+			checkFrame(t, a, w, h, fmt.Sprintf("host popup %dx%d, skip row %d", w, h, p.skip.cur))
 		}
 		if view := ansi.Strip(a.View().Content); !strings.Contains(view, fmt.Sprintf("pattern-%02d", p.skip.cur)) || !strings.Contains(view, fmt.Sprintf("%d of %d", p.skip.cur+1, len(many))) {
-			t.Errorf("%dx%d: machine skip row %d not shown, or nothing says which of how many:\n%s", w, h, p.skip.cur, view)
+			t.Errorf("%dx%d: host skip row %d not shown, or nothing says which of how many:\n%s", w, h, p.skip.cur, view)
 		}
 	}
 }
@@ -614,11 +614,11 @@ func TestTallFormsCutToFit(t *testing.T) {
 		}
 		checkFrame(t, a, size[0], size[1], "custom")
 		press(a, "esc")
-		p := openMachine(t, a)
+		p := openHost(t, a)
 		press(a, "down")
 		for !p.keep.custom() {
 			press(a, "right")
 		}
-		checkFrame(t, a, size[0], size[1], "machine custom")
+		checkFrame(t, a, size[0], size[1], "host custom")
 	}
 }

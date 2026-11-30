@@ -209,7 +209,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	}
 }
 
-// DefaultSocketPath is where the daemon listens on this machine.
+// DefaultSocketPath is where the daemon listens on this host.
 func DefaultSocketPath() string { return protocol.SocketPath() }
 
 // DefaultStorePath is the daemon's database, beside the socket.

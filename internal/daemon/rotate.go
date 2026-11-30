@@ -12,7 +12,7 @@ import (
 
 // AWS key rotation, AWS's own procedure (Security Blog, "How to Rotate
 // Access Keys for IAM Users") done by the key manager: a second key for
-// the machine's user, the machine moved onto it and checked (its
+// the host's user, the host moved onto it and checked (its
 // repository opens with it), then the old key deleted. Only keys charm-bak
 // made (aws_made_keys): one the user typed in is theirs to rotate. Every
 // 90 days on its own (the age AWS's own checks flag), or when asked
@@ -25,7 +25,7 @@ const (
 	keyRotateRetry = time.Hour
 )
 
-// errRotateLater is a rotation that can't happen now (the machine is busy
+// errRotateLater is a rotation that can't happen now (the host is busy
 // or offline): tried again later, not reported as a failure.
 var errRotateLater = errors.New("later")
 
@@ -86,7 +86,7 @@ func (c *Core) queueRotate(host string) protocol.Job {
 }
 
 // rotationsDue queues each made key that's 90 days old, from the
-// scheduler; a machine tried in the last hour waits.
+// scheduler; a host tried in the last hour waits.
 func (c *Core) rotationsDue(now time.Time) {
 	made := c.madeKeys()
 	if len(made) == 0 {
@@ -121,7 +121,7 @@ func (c *Core) isPaired(host string) bool {
 
 // rotateKey makes host a new key, moves it onto it, checks it works there
 // and deletes the old one. Until the new key is in place and works, the
-// old one stays and nothing on the machine changes; a new key that
+// old one stays and nothing on the host changes; a new key that
 // doesn't make it is deleted again.
 func (c *Core) rotateKey(ctx context.Context, host string) error {
 	k, ok := c.madeKeys()[host]
@@ -140,7 +140,7 @@ func (c *Core) rotateKey(ctx context.Context, host string) error {
 	if err != nil {
 		return err
 	}
-	// What the machine uses now, from this Mac's copy: the new key goes in
+	// What the host uses now, from this Mac's copy: the new key goes in
 	// beside the rest (region, endpoint).
 	creds, err := c.readSecret(envKeychainService, host)
 	if err != nil {
@@ -156,7 +156,7 @@ func (c *Core) rotateKey(ctx context.Context, host string) error {
 		return fmt.Errorf("its key was replaced by hand; charm-bak leaves it alone from now on")
 	}
 	if host != c.Name {
-		// Offline: no new key is made for a machine that can't take it.
+		// Offline: no new key is made for a host that can't take it.
 		if _, _, err := c.remoteClient(ctx, host); err != nil {
 			return fmtLater("%s isn't answering", host)
 		}

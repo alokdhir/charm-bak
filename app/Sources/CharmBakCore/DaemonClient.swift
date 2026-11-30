@@ -132,7 +132,7 @@ public enum DaemonClient {
     }
 
     /// Calls `onEvent` for each event, with the remote it came from (nil
-    /// for this machine's), until the daemon goes away; blocks, so run it
+    /// for this host's), until the daemon goes away; blocks, so run it
     /// off the main thread.
     public static func subscribe(socket: String = ProtocolInfo.socketPath, _ onEvent: (Event, String?) -> Void) throws {
         let fd = try connect(socket)

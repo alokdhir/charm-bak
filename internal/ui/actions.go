@@ -13,7 +13,7 @@ import (
 // runAction does what an action-bar button (or its hotkey) says.
 func (a *App) runAction(act action) tea.Cmd {
 	a.statusMsg = ""
-	// An action that needs its machine says so when it's offline.
+	// An action that needs its host says so when it's offline.
 	if act.needs != "" && !a.hostUp(a.selectionHost(), act.needs) {
 		return nil
 	}
@@ -23,7 +23,7 @@ func (a *App) runAction(act action) tea.Cmd {
 	case act.key.Keys()[0] == keyAdd.Keys()[0] && a.col == colSources:
 		return a.startAdd()
 	case act.key.Keys()[0] == keyEdit.Keys()[0] && a.col == colSources && a.onHeader():
-		return a.startMachineEdit()
+		return a.startHostEdit()
 	case act.key.Keys()[0] == keyEdit.Keys()[0] && a.col == colSources:
 		return a.startEdit(ffName)
 	case act.key.Keys()[0] == keyRemove.Keys()[0] && a.col == colSources && a.onHeader():
@@ -169,7 +169,7 @@ func mustPaths(sel *backup.Selection) []string {
 }
 
 // startKeyRotate asks, then has this Mac's daemon replace the selected
-// machine's AWS key (rotate.go): a new key, the machine moved onto it and
+// host's AWS key (rotate.go): a new key, the host moved onto it and
 // checked, the old one deleted, or nothing changed if any step fails.
 func (a *App) startKeyRotate() tea.Cmd {
 	h, ok := a.selHost()

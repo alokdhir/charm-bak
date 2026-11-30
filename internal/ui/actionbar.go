@@ -16,7 +16,7 @@ type action struct {
 	label string
 	key   key.Binding
 	// needs names the action in plain words ("Backing up now") when it
-	// needs its machine's daemon; "" when it works with the machine
+	// needs its host's daemon; "" when it works with the host
 	// offline (offline.go).
 	needs string
 }
@@ -35,7 +35,7 @@ func (a *App) columnActions() []action {
 	switch {
 	case a.col == colSources && a.onHeader():
 		// Add browses and adds on that host, while it's answering; Edit
-		// is the machine's defaults (and a remote's address); Remove
+		// is the host's defaults (and a remote's address); Remove
 		// takes a remote away altogether (hostremove.go).
 		h, _ := a.selHost()
 		acts := []action{{"Add", keyAdd, "Adding a source"}, {label: "Edit", key: keyEdit}}
@@ -43,11 +43,11 @@ func (a *App) columnActions() []action {
 			acts = append(acts, action{label: "Remove", key: keyRemove})
 		}
 		// Rotating an AWS key and adopting one are rare (rotation runs on its
-		// own; adoption is offered once), so they're in the machine's
+		// own; adoption is offered once), so they're in the host's
 		// info, beside the key's state, not here (Alok, 2026-11-25).
 		return append(acts, action{label: "Add Remote", key: keyRemote})
 	case a.col == colSources:
-		// Add Remote on every row: pairing another machine isn't about
+		// Add Remote on every row: pairing another host isn't about
 		// the selected one.
 		return []action{{"Add", keyAdd, "Adding a source"}, {"Edit", keyEdit, "Editing a source"}, {"Remove", keyRemove, "Removing a source"},
 			{"Backup now", keyBackup, "Backing up now"}, {label: "Add Remote", key: keyRemote}}
@@ -55,7 +55,7 @@ func (a *App) columnActions() []action {
 		// Changes, not Diff: on a snapshot the useful question is what
 		// that backup picked up, not how its top folder differs from the
 		// disk (Alok, 2026-11-24). It reads the repository, so it works
-		// with the machine offline.
+		// with the host offline.
 		return a.withFinder([]action{{label: "Restore", key: keyRestore}, {label: "Changes", key: keyChanges},
 			{"Edit", keyEdit, "Editing a note"}, {"Pin", keyPin, "Pinning"}})
 	default:
@@ -68,7 +68,7 @@ func (a *App) columnActions() []action {
 type buttonSpan struct{ x, w int }
 
 // renderButton draws "[A]dd": the hotkey letter bracketed and colored;
-// all of it muted when dim (an action its machine is offline for).
+// all of it muted when dim (an action its host is offline for).
 func renderButton(act action, dim bool) string {
 	k := act.key.Keys()[0]
 	if dim {

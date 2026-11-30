@@ -24,8 +24,8 @@ import (
 // Intelligent-Tiering, nothing that expires or archives), a permissions
 // boundary that allows that bucket only, and the key manager, an IAM user
 // that can only make users at path /charm-bak/ with that boundary. Its key
-// stays in this machine's Keychain; the sign-in is thrown away. Each
-// machine then gets its own user charm-bak-<host> at /charm-bak/ whose
+// stays in this host's Keychain; the sign-in is thrown away. Each
+// host then gets its own user charm-bak-<host> at /charm-bak/ whose
 // policy reaches only <bucket>/<host>/, made by the key manager without
 // signing in again.
 //
@@ -36,7 +36,7 @@ const (
 	awsManagerAccount = "manager" // Keychain charm-bak-aws/manager
 	awsManagerUser    = "charm-bak-manager"
 	awsManagerPath    = "/charm-bak-manager/"
-	awsMachinePath    = "/charm-bak/"
+	awsHostPath       = "/charm-bak/"
 	awsSettingManager = "aws_manager"
 	awsSignInTimeout  = 10 * time.Minute
 )
@@ -178,7 +178,7 @@ func (c *Core) awsKeys(ctx context.Context, p protocol.AWSKeysParams) (protocol.
 		return protocol.AWSKeysResult{}, err
 	}
 	logf("making %s's AWS key with the key manager", host)
-	made, err := c.awsMachineKey(ctx, env, m.Account, bucket, host)
+	made, err := c.awsHostKey(ctx, env, m.Account, bucket, host)
 	if err != nil {
 		return protocol.AWSKeysResult{}, awsPerr(err)
 	}
@@ -236,7 +236,7 @@ func (c *Core) awsSignInKeys(ctx context.Context, host string, p protocol.AWSKey
 		return protocol.AWSKeysResult{}, awsPerr(err)
 	}
 	c.awsStep(host, protocol.AWSStepManager, who.Account, bucket)
-	made, err := c.awsMachineKey(ctx, env, who.Account, bucket, host)
+	made, err := c.awsHostKey(ctx, env, who.Account, bucket, host)
 	if err != nil {
 		return protocol.AWSKeysResult{}, awsPerr(err)
 	}
@@ -359,8 +359,8 @@ func policyJSON(statements ...map[string]any) string {
 
 func boundaryName(bucket string) string { return "charm-bak-boundary-" + bucket }
 
-// boundaryPolicy is the most any machine's user can ever do: this
-// bucket's objects and listing. Each machine's own policy narrows it to
+// boundaryPolicy is the most any host's user can ever do: this
+// bucket's objects and listing. Each host's own policy narrows it to
 // its folder.
 func boundaryPolicy(bucket string) string {
 	return policyJSON(
@@ -369,9 +369,9 @@ func boundaryPolicy(bucket string) string {
 	)
 }
 
-// machinePolicy is a machine's own: its folder in the bucket, nothing
+// hostPolicy is a host's own: its folder in the bucket, nothing
 // else (the same as the hand-made charm-bak-studio's).
-func machinePolicy(bucket, host string) string {
+func hostPolicy(bucket, host string) string {
 	return policyJSON(
 		map[string]any{"Sid": "ListOwnPrefix", "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::" + bucket,
 			"Condition": map[string]any{"StringLike": map[string]any{"s3:prefix": []string{host + "/*", host}}}},
@@ -389,7 +389,7 @@ func machinePolicy(bucket, host string) string {
 // has no S3 access and can't touch policies, so it can't give anyone more
 // than one of those buckets.
 func managerPolicy(account string, buckets []string) string {
-	users := "arn:aws:iam::" + account + ":user" + awsMachinePath + "*"
+	users := "arn:aws:iam::" + account + ":user" + awsHostPath + "*"
 	var bounds []string
 	for _, b := range buckets {
 		bounds = append(bounds, "arn:aws:iam::"+account+":policy/"+boundaryName(b))
@@ -399,7 +399,7 @@ func managerPolicy(account string, buckets []string) string {
 			"Action":    []string{"iam:CreateUser", "iam:PutUserPolicy", "iam:DeleteUserPolicy", "iam:PutUserPermissionsBoundary"},
 			"Resource":  users,
 			"Condition": map[string]any{"StringEquals": map[string]any{"iam:PermissionsBoundary": bounds}}},
-		map[string]any{"Sid": "MachineUsers", "Effect": "Allow",
+		map[string]any{"Sid": "HostUsers", "Effect": "Allow",
 			"Action":   []string{"iam:GetUser", "iam:DeleteUser", "iam:ListUserPolicies", "iam:ListAccessKeys", "iam:CreateAccessKey", "iam:DeleteAccessKey"},
 			"Resource": users},
 	)
@@ -424,7 +424,7 @@ func (c *Core) awsManager(ctx context.Context, env []string, account, bucket, re
 		}
 	}
 	_, err := c.aws(ctx, env, "iam", "create-policy", "--policy-name", boundaryName(bucket),
-		"--description", "charm-bak: the most a machine's key can do (bucket "+bucket+")",
+		"--description", "charm-bak: the most a host's key can do (bucket "+bucket+")",
 		"--policy-document", boundaryPolicy(bucket))
 	if err != nil && awsCode(err) != "EntityAlreadyExists" {
 		return err
@@ -449,7 +449,7 @@ func (c *Core) awsManager(ctx context.Context, env []string, account, bucket, re
 }
 
 // awsFreshKey deletes user's access keys and makes a new one, returned as
-// "KEYID:SECRET". Only one machine ever uses a key, and a machine being
+// "KEYID:SECRET". Only one host ever uses a key, and a host being
 // set up has no repository yet, so an old key has nothing left to do.
 func (c *Core) awsFreshKey(ctx context.Context, env []string, user string) (string, error) {
 	var keys struct {
@@ -475,13 +475,13 @@ func (c *Core) awsFreshKey(ctx context.Context, env []string, user string) (stri
 	return made.AccessKey.AccessKeyId + ":" + made.AccessKey.SecretAccessKey, nil
 }
 
-// awsMachineKey makes host's user (charm-bak-<host> at /charm-bak/, with
+// awsHostKey makes host's user (charm-bak-<host> at /charm-bak/, with
 // the boundary and its own folder's policy) and a fresh key for it, as
 // restic's environment.
-func (c *Core) awsMachineKey(ctx context.Context, env []string, account, bucket, host string) (map[string]string, error) {
+func (c *Core) awsHostKey(ctx context.Context, env []string, account, bucket, host string) (map[string]string, error) {
 	user := "charm-bak-" + host
 	boundary := "arn:aws:iam::" + account + ":policy/" + boundaryName(bucket)
-	_, err := c.aws(ctx, env, "iam", "create-user", "--user-name", user, "--path", awsMachinePath,
+	_, err := c.aws(ctx, env, "iam", "create-user", "--user-name", user, "--path", awsHostPath,
 		"--permissions-boundary", boundary)
 	if err != nil && awsCode(err) != "EntityAlreadyExists" {
 		return nil, err
@@ -497,12 +497,12 @@ func (c *Core) awsMachineKey(ctx context.Context, env []string, account, bucket,
 		}
 		if err := c.awsJSON(ctx, env, &u, "iam", "get-user", "--user-name", user); err != nil {
 			if awsCode(err) == "AccessDenied" {
-				return nil, perr(protocol.ErrBadRequest, "There's already an IAM user %s that charm-bak didn't make. Delete it or rename this machine.", user)
+				return nil, perr(protocol.ErrBadRequest, "There's already an IAM user %s that charm-bak didn't make. Delete it or rename this host.", user)
 			}
 			return nil, err
 		}
-		if u.User.Path != awsMachinePath {
-			return nil, perr(protocol.ErrBadRequest, "There's already an IAM user %s that charm-bak didn't make. Delete it or rename this machine.", user)
+		if u.User.Path != awsHostPath {
+			return nil, perr(protocol.ErrBadRequest, "There's already an IAM user %s that charm-bak didn't make. Delete it or rename this host.", user)
 		}
 		// Made for another bucket: its boundary moves to this one's, or
 		// the new policy could never reach this bucket.
@@ -517,7 +517,7 @@ func (c *Core) awsMachineKey(ctx context.Context, env []string, account, bucket,
 		}
 	}
 	if _, err := c.aws(ctx, env, "iam", "put-user-policy", "--user-name", user,
-		"--policy-name", "charm-bak-bucket", "--policy-document", machinePolicy(bucket, host)); err != nil {
+		"--policy-name", "charm-bak-bucket", "--policy-document", hostPolicy(bucket, host)); err != nil {
 		return nil, err
 	}
 	key, err := c.awsFreshKey(ctx, env, user)
@@ -552,9 +552,9 @@ func (c *Core) awsKeyWorks(ctx context.Context, made map[string]string, region s
 	return fmt.Errorf("the new key still isn't accepted: %w", err)
 }
 
-// awsSettingMadeKeys is the access key charm-bak made for each machine
-// (aws_keys, key rotation): its ID, so removing a machine deletes only a
-// user it made a key for (a machine set up with a key the user typed has
+// awsSettingMadeKeys is the access key charm-bak made for each host
+// (aws_keys, key rotation): its ID, so removing a host deletes only a
+// user it made a key for (a host set up with a key the user typed has
 // none), and when, so it's rotated 90 days on.
 const awsSettingMadeKeys = "aws_made_keys"
 
@@ -598,14 +598,14 @@ func (c *Core) forgetMadeKey(host string) {
 	}
 }
 
-// awsDeleteMachineUser deletes the IAM user charm-bak made for host
+// awsDeleteHostUser deletes the IAM user charm-bak made for host
 // (charm-bak-<host> at /charm-bak/), with the key manager, when its
 // backups are deleted: the key has nothing left to open. Only when
-// charm-bak made that machine's key and the user still has it: a key the
+// charm-bak made that host's key and the user still has it: a key the
 // person typed, a user charm-bak didn't make (another path) or one that
 // isn't there is left alone. The note says what's left to do by hand, ""
 // when nothing is.
-func (c *Core) awsDeleteMachineUser(ctx context.Context, host string) string {
+func (c *Core) awsDeleteHostUser(ctx context.Context, host string) string {
 	keyID := c.madeKeys()[host].Key
 	if keyID == "" {
 		return ""
@@ -631,7 +631,7 @@ func (c *Core) awsDeleteMachineUser(ctx context.Context, host string) string {
 		}
 		return fmt.Sprintf("Couldn't delete the AWS user %s: %v", user, err)
 	}
-	if u.User.Path != awsMachinePath {
+	if u.User.Path != awsHostPath {
 		c.forgetMadeKey(host)
 		return ""
 	}

@@ -202,7 +202,7 @@ public struct RestoreParams: Codable, Sendable {
     public var paths: [String]
     public var target: String
     public var overwrite: String
-    /// A paired remote whose repository to restore from, onto the machine
+    /// A paired remote whose repository to restore from, onto the host
     /// handling the request.
     public var from: String?
 }
@@ -261,9 +261,9 @@ public struct Notice: Codable, Sendable {
     public init(host: String, job: String) { self.host = host; self.job = job }
 }
 public struct NoticeTakeResult: Codable, Sendable { public var notice: Notice? }
-/// Replace a machine's AWS key (one charm-bak made) with a new one.
+/// Replace a host's AWS key (one charm-bak made) with a new one.
 public struct KeyRotateParams: Codable, Sendable { public var host: String }
-/// Bring a machine's AWS key (one charm-bak didn't make) under its care.
+/// Bring a host's AWS key (one charm-bak didn't make) under its care.
 public struct AWSAdoptParams: Codable, Sendable { public var hosts: [String] }
 public struct AdoptedKey: Codable, Sendable { public var host: String; public var user: String; public var keyMade: Date }
 public struct HostError: Codable, Sendable { public var host: String; public var error: String }
@@ -295,7 +295,7 @@ public struct Host: Codable, Sendable {
     public var state: String
     public var error: String
     public var lastSeen: Date?
-    /// When charm-bak made the AWS key this machine uses; nil for one it
+    /// When charm-bak made the AWS key this host uses; nil for one it
     /// was given.
     public var keyMade: Date?
 }
@@ -375,7 +375,7 @@ public struct AWSKeysParams: Codable, Sendable {
     public var region: String?
     public var signIn: Bool
 }
-/// How far aws_keys has got making a machine's key.
+/// How far aws_keys has got making a host's key.
 public struct AWSStep: Codable, Sendable {
     public var `for`: String
     public var step: String

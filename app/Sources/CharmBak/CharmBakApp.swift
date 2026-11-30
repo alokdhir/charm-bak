@@ -66,6 +66,9 @@ final class AppModel {
         var failing = 0
         var skipped = 0
         var overdue = 0
+        /// Paired hosts, this Mac included, and how many are answering.
+        var hosts = 0
+        var online = 0
     }
 
     var summary = Summary()
@@ -159,6 +162,10 @@ final class AppModel {
             s.skipped = sources.filter { $0.health == "skipped" }.count
             s.overdue = sources.filter { $0.health == "overdue" }.count
         }
+        if let hosts = try? DaemonClient.call("hosts", as: HostsResult.self).hosts {
+            s.hosts = hosts.count
+            s.online = hosts.filter { $0.local || $0.state == "ok" }.count
+        }
         return s
     }
 
@@ -211,11 +218,14 @@ final class AppModel {
         case .paused: return (.off, "Backups paused")
         case .idle: break
         }
-        if summary.failing > 0 { return (.failing, "\(n(summary.failing, "source")) failing") }
-        if summary.skipped > 0 { return (.attention, "\(n(summary.skipped, "source")) skipped files") }
-        if summary.overdue > 0 { return (.attention, "\(n(summary.overdue, "source")) overdue") }
         if summary.sources == 0 { return (.off, "No sources yet") }
-        return (.ok, summary.sources == 1 ? "Backups OK" : "All \(summary.sources) sources OK")
+        // The line counts hosts, never sources (notifications say which
+        // source failed); the dot still turns for this Mac's failures.
+        let total = max(summary.hosts, 1), online = max(summary.online, 1)
+        let line = online == total ? "\(n(total, "host")) online" : "\(online) of \(total) hosts online"
+        if summary.failing > 0 { return (.failing, line) }
+        if summary.skipped > 0 || summary.overdue > 0 || online < total { return (.attention, line) }
+        return (.ok, line)
     }
 
     func togglePause() {

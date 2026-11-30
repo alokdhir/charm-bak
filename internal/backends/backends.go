@@ -26,7 +26,7 @@ type Field struct {
 	// Optional fields may stay empty.
 	Optional    bool
 	Placeholder string
-	// Default prefills the field; "{host}" is the machine's name.
+	// Default prefills the field; "{host}" is the host's name.
 	Default string
 	Help    string
 }
@@ -51,7 +51,7 @@ var All = []Backend{
 		ID: "s3", Label: "Amazon S3", Blurb: "a bucket in your AWS account",
 		Fields: []Field{
 			{Key: "bucket", Label: "Bucket", Placeholder: "my-backups"},
-			{Key: "folder", Label: "Folder", Default: "{host}", Help: "one repository per machine, side by side in the bucket"},
+			{Key: "folder", Label: "Folder", Default: "{host}", Help: "one repository per host, side by side in the bucket"},
 			{Key: "region", Label: "Region", Optional: true, Placeholder: "us-east-1", Help: "leave empty to let restic find it"},
 			{Key: "AWS_ACCESS_KEY_ID", Env: "AWS_ACCESS_KEY_ID", Label: "Access key", Placeholder: "AKIA…"},
 			{Key: "AWS_SECRET_ACCESS_KEY", Env: "AWS_SECRET_ACCESS_KEY", Label: "Secret", Secret: true},
@@ -149,12 +149,12 @@ var All = []Backend{
 		},
 	},
 	{
-		ID: "sftp", Label: "SFTP", Blurb: "any machine you can ssh to",
+		ID: "sftp", Label: "SFTP", Blurb: "any host you can ssh to",
 		Fields: []Field{
 			{Key: "server", Label: "Server", Placeholder: "you@nas.local"},
 			{Key: "path", Label: "Folder", Placeholder: "/srv/backups/{host}", Help: "a full path, or relative to your home there"},
 		},
-		Note: "Logs in with this machine's SSH keys; it must connect without a password prompt.",
+		Note: "Logs in with this host's SSH keys; it must connect without a password prompt.",
 		location: func(v map[string]string) (string, error) {
 			return "sftp:" + v["server"] + ":" + v["path"], nil
 		},
@@ -175,7 +175,7 @@ var All = []Backend{
 		ID: "gs", Label: "Google Cloud Storage", Blurb: "a bucket in a Google Cloud project",
 		Fields: []Field{
 			{Key: "GOOGLE_PROJECT_ID", Env: "GOOGLE_PROJECT_ID", Label: "Project ID"},
-			{Key: "GOOGLE_APPLICATION_CREDENTIALS", Env: "GOOGLE_APPLICATION_CREDENTIALS", Label: "Key file", Placeholder: "/path/to/service-account.json", Help: "a service account's JSON key, on that machine"},
+			{Key: "GOOGLE_APPLICATION_CREDENTIALS", Env: "GOOGLE_APPLICATION_CREDENTIALS", Label: "Key file", Placeholder: "/path/to/service-account.json", Help: "a service account's JSON key, on that host"},
 			{Key: "bucket", Label: "Bucket"},
 			{Key: "folder", Label: "Folder", Default: "{host}"},
 		},
@@ -186,10 +186,10 @@ var All = []Backend{
 	{
 		ID: "rclone", Label: "rclone", Blurb: "anything rclone reaches: Drive, Dropbox, OneDrive, …",
 		Fields: []Field{
-			{Key: "remote", Label: "Remote", Placeholder: "gdrive", Help: "a remote set up with rclone config, on that machine"},
+			{Key: "remote", Label: "Remote", Placeholder: "gdrive", Help: "a remote set up with rclone config, on that host"},
 			{Key: "path", Label: "Folder", Default: "charm-bak/{host}"},
 		},
-		Note: "Needs rclone installed and configured on the machine being backed up.",
+		Note: "Needs rclone installed and configured on the host being backed up.",
 		location: func(v map[string]string) (string, error) {
 			return "rclone:" + v["remote"] + ":" + v["path"], nil
 		},
@@ -234,7 +234,7 @@ func Detect(location string) string {
 	return ""
 }
 
-// Default is a field's starting value for a machine.
+// Default is a field's starting value for a host.
 func (f Field) DefaultFor(host string) string {
 	return strings.ReplaceAll(f.Default, "{host}", host)
 }
@@ -286,7 +286,7 @@ func join(bucket, folder string) string {
 }
 
 // Parse reads a location back into its backend's non-credential fields,
-// so a new machine's setup can start from another machine's repository.
+// so a new host's setup can start from another host's repository.
 // ok is false for a location Detect doesn't know.
 func Parse(location string) (id string, values map[string]string, ok bool) {
 	id = Detect(location)
@@ -342,8 +342,8 @@ func Parse(location string) (id string, values map[string]string, ok bool) {
 	return id, v, true
 }
 
-// For is where another machine's repository would go, beside this one's:
-// the same backend and values, with the field that names the machine
+// For is where another host's repository would go, beside this one's:
+// the same backend and values, with the field that names the host
 // (one whose default or example has "{host}": its last element when
 // that's from's name, else its default) switched to host. Credentials aren't copied; the caller has none.
 func (b Backend) For(values map[string]string, from, host string) map[string]string {
@@ -353,9 +353,9 @@ func (b Backend) For(values map[string]string, from, host string) map[string]str
 			continue
 		}
 		s := values[f.Key]
-		// Only a field that names the machine (its default or its
+		// Only a field that names the host (its default or its
 		// example has "{host}") is switched: a bucket that happens to be
-		// called what this machine is stays the same bucket.
+		// called what this host is stays the same bucket.
 		names := strings.Contains(f.Default, "{host}") || strings.Contains(f.Placeholder, "{host}")
 		if dir, last := splitLast(s); names && last == from && from != "" {
 			s = dir + host

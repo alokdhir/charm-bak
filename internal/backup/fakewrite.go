@@ -264,7 +264,7 @@ func (f *Fake) SetSnapshot(_ context.Context, p protocol.SnapshotSetParams) (pro
 // Repository describes the fixture repository; Defaults is what
 // SetDefaults changed.
 // FailRepository makes Repository answer err (nil: answer again), as a
-// machine that stopped answering does.
+// host that stopped answering does.
 func (f *Fake) FailRepository(err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -405,7 +405,7 @@ func (f *Fake) SetupRepository(ctx context.Context, p protocol.RepositorySetupPa
 	return protocol.RepositorySetupResult{Repository: res.Repository, Password: made}, err
 }
 
-// PairStart hands out a fixture command; AddRemote is the machine
+// PairStart hands out a fixture command; AddRemote is the host
 // running it.
 func (f *Fake) PairStart(_ context.Context, p protocol.PairStartParams) (protocol.PairStartResult, error) {
 	name := strings.ToLower(strings.TrimSpace(p.Name))
@@ -424,7 +424,7 @@ func (f *Fake) HostRepair(_ context.Context, name string) (protocol.PairStartRes
 		Expires:        f.Now.Add(10 * time.Minute)}, nil
 }
 
-// SetFullDiskAccess makes this fixture machine a Mac with or without
+// SetFullDiskAccess makes this fixture host a Mac with or without
 // Full Disk Access (nil: not a Mac).
 func (f *Fake) SetFullDiskAccess(ok *bool) {
 	f.mu.Lock()
@@ -506,7 +506,7 @@ func (f *Fake) RemoveHost(_ context.Context, p protocol.HostRemoveParams) (proto
 	return res, nil
 }
 
-// NoRepository makes this fixture machine one without a repository yet.
+// NoRepository makes this fixture host one without a repository yet.
 func (f *Fake) NoRepository() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -540,7 +540,7 @@ func (f *Fake) NoticeTake(context.Context) (*protocol.Notice, error) {
 	return n, nil
 }
 
-// AWSAdopt records the request; Adopted lists each machine, for tests.
+// AWSAdopt records the request; Adopted lists each host, for tests.
 func (f *Fake) AWSAdopt(_ context.Context, hosts []string) (protocol.AWSAdoptResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

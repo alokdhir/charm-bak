@@ -361,7 +361,7 @@ func (c *Core) followRemote(ctx context.Context, r *remote) {
 		}
 		// Capped low: the remote can't announce itself (it doesn't know
 		// where its controller is, and the Mac doesn't listen), so how
-		// soon a machine that's back shows up is this wait. A try costs
+		// soon a host that's back shows up is this wait. A try costs
 		// one connection attempt (Alok, 2026-11-24: a minute felt slow).
 		backoff = min(backoff*2, remoteRetryMax)
 	}
@@ -487,7 +487,7 @@ func (c *Core) hosts() protocol.HostsResult {
 		res.Hosts = append(res.Hosts, r.host())
 	}
 	slices.SortFunc(res.Hosts[1:], func(a, b protocol.Host) int { return strings.Compare(a.Name, b.Name) })
-	// When charm-bak made each machine's AWS key, for the TUI to show its
+	// When charm-bak made each host's AWS key, for the TUI to show its
 	// age (and that it's rotated).
 	made := c.madeKeys()
 	for i := range res.Hosts {
@@ -499,7 +499,7 @@ func (c *Core) hosts() protocol.HostsResult {
 	return res
 }
 
-// HostName is this machine's short name: "studio", not "studio.local".
+// HostName is this host's short name: "studio", not "studio.local".
 // It's kept to the letters, digits and hyphens a paired name may have
 // (ValidName): the name goes into the install scripts a remote runs, and
 // a host name can come from the network (DHCP, reverse DNS).
@@ -525,12 +525,12 @@ func HostName() string {
 	return h
 }
 
-// ValidName reports whether name can name a machine: lowercase letters,
+// ValidName reports whether name can name a host: lowercase letters,
 // digits and hyphens, up to 31, starting with a letter or digit.
 func ValidName(name string) bool { return hostNameRE.MatchString(name) }
 
 // setHostAddress handles host_set: a remote's new address, saved and
-// reconnected to at once. The pin is unchanged, so a different machine
+// reconnected to at once. The pin is unchanged, so a different host
 // at that address is still refused.
 func (c *Core) setHostAddress(p protocol.HostSetParams) (protocol.HostResult, error) {
 	addr := strings.TrimSpace(p.Address)

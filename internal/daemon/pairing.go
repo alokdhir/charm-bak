@@ -62,7 +62,7 @@ func (c *Core) startPairing(p protocol.PairStartParams) (protocol.PairStartResul
 		return protocol.PairStartResult{}, perr(protocol.ErrBadRequest, "A host name is lowercase letters, digits and dashes, like pantry.")
 	}
 	if name == c.Name {
-		return protocol.PairStartResult{}, perr(protocol.ErrBadRequest, "%s is this machine.", name)
+		return protocol.PairStartResult{}, perr(protocol.ErrBadRequest, "%s is this host.", name)
 	}
 	return c.serveInstall(name, false)
 }
@@ -89,7 +89,7 @@ func (c *Core) serveInstall(name string, repair bool) (protocol.PairStartResult,
 	}
 	addr, err := lanAddress()
 	if err != nil {
-		return protocol.PairStartResult{}, perr(protocol.ErrInternal, "Couldn't find this machine's network address: %v", err)
+		return protocol.PairStartResult{}, perr(protocol.ErrInternal, "Couldn't find this host's network address: %v", err)
 	}
 	code := newCode()
 
@@ -167,7 +167,7 @@ func newCode() string {
 	return base32.StdEncoding.EncodeToString(b)
 }
 
-// lanAddress is the address remotes can reach this machine on: the
+// lanAddress is the address remotes can reach this host on: the
 // source address of the default route (dialing UDP sends nothing).
 func lanAddress() (string, error) {
 	conn, err := net.Dial("udp", "192.0.2.1:9") // TEST-NET-1: routed like the internet, never answered
@@ -180,8 +180,8 @@ func lanAddress() (string, error) {
 
 // installScript runs on the remote, as root, piped from curl.
 var installScript = template.Must(template.New("install").Parse(`#!/bin/sh
-{{if .Repair}}# charm-bak: reinstall this machine's backup daemon (controlled by {{.Controller}}),
-# keeping its state: database, keys, pairing.{{else}}# charm-bak: install this machine's backup daemon and pair it with {{.Controller}}.{{end}}
+{{if .Repair}}# charm-bak: reinstall this host's backup daemon (controlled by {{.Controller}}),
+# keeping its state: database, keys, pairing.{{else}}# charm-bak: install this host's backup daemon and pair it with {{.Controller}}.{{end}}
 # All in one function, called on the last line: the script is piped into
 # sh, and a connection cut part way would otherwise run the part that came.
 main() {

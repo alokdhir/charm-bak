@@ -10,12 +10,12 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// openMachine opens the first header's popup (this Mac) and loads it.
-func openMachine(t *testing.T, a *App) *machinePopup {
+// openHost opens the first header's popup (this Mac) and loads it.
+func openHost(t *testing.T, a *App) *hostPopup {
 	t.Helper()
 	cursorTo(t, a, "#"+a.srcRows()[0].host)
 	press(a, "e")
-	p, ok := a.modal.(*machinePopup)
+	p, ok := a.modal.(*hostPopup)
 	if !ok {
 		t.Fatalf("e on the header: modal %T", a.modal)
 	}
@@ -24,9 +24,9 @@ func openMachine(t *testing.T, a *App) *machinePopup {
 
 // e on this Mac's header edits its defaults: a schedule change saves and
 // reaches the sources that inherit it.
-func TestMachineDefaults(t *testing.T) {
+func TestHostDefaults(t *testing.T) {
 	a := newTestApp(t, 160, 40)
-	p := openMachine(t, a)
+	p := openHost(t, a)
 	before := defaultScheduleChoices()[p.schedule]
 	press(a, "right")
 	pressSave(a)
@@ -48,9 +48,9 @@ func TestMachineDefaults(t *testing.T) {
 
 // Keep is one choice: ←→ cycles the presets and custom, custom shows
 // the counts (digits only), and Enter saves the chosen one.
-func TestMachineKeep(t *testing.T) {
+func TestHostKeep(t *testing.T) {
 	a := newTestApp(t, 160, 40)
-	p := openMachine(t, a)
+	p := openHost(t, a)
 	press(a, "down")
 	if p.field != mpKeep {
 		t.Fatalf("field %d", p.field)
@@ -108,9 +108,9 @@ func TestKeepEditor(t *testing.T) {
 
 // Skip is a list, one pattern per row: x removes the selected one, the
 // add line adds, and Enter on an empty add line saves.
-func TestMachineSkipList(t *testing.T) {
+func TestHostSkipList(t *testing.T) {
 	a := newTestApp(t, 160, 40)
-	p := openMachine(t, a)
+	p := openHost(t, a)
 	if strings.Join(p.skip.items, "|") != "*.log" {
 		t.Fatalf("skip %q, want *.log", p.skip.items)
 	}
@@ -144,13 +144,13 @@ func TestMachineSkipList(t *testing.T) {
 
 // A remote's popup keeps one size on both tabs (Alok: the popup changing
 // shape was jarring).
-func TestMachineSameSizeOnBothTabs(t *testing.T) {
+func TestHostSameSizeOnBothTabs(t *testing.T) {
 	for _, w := range []int{100, 120, 160} {
 		a, _ := newRemoteApp(t)
 		a.Update(tea.WindowSizeMsg{Width: w, Height: 40})
 		cursorTo(t, a, "#pantry")
 		press(a, "e")
-		p := a.modal.(*machinePopup)
+		p := a.modal.(*hostPopup)
 		defs := p.view(a)
 		press(a, "tab")
 		addr := p.view(a)

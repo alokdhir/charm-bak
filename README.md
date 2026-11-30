@@ -1,10 +1,10 @@
 # charm-bak
 
-Backups for a Mac and the Linux, Mac and Windows machines around it, to storage you own, with a terminal UI you'd actually want to open.
+Backups for a Mac and the Linux, Mac and Windows hosts around it, to storage you own, with a terminal UI you'd actually want to open.
 
-charm-bak is a menu bar app, a background daemon and a [Charm](https://charm.sh)-style TUI wrapped around [restic](https://restic.net). restic does the hard part: encrypted, deduplicated, compressed snapshots in S3, Backblaze B2, a drive, or anything else it supports. charm-bak does everything around it: scheduling, retention, credentials, a browser for your history, restore, diff, and running the same thing on other machines without SSH.
+charm-bak is a menu bar app, a background daemon and a [Charm](https://charm.sh)-style TUI wrapped around [restic](https://restic.net). restic does the hard part: encrypted, deduplicated, compressed snapshots in S3, Backblaze B2, a drive, or anything else it supports. charm-bak does everything around it: scheduling, retention, credentials, a browser for your history, restore, diff, and running the same thing on other hosts without SSH.
 
-> Status: 0.7.0. It backs up the author's Mac and home server every hour, and has been paired with a second Mac and a Windows 11 machine as remotes. What's still missing is listed under [Not there yet](#not-there-yet).
+> Status: 0.8.0. It backs up the author's Mac and home server every hour, and has been paired with a second Mac and a Windows 11 host as remotes. What's still missing is listed under [Not there yet](#not-there-yet).
 
 ![charm-bak's TUI: a source's snapshots, each with how much it added, then the files in one snapshot and a preview of the selected file](docs/screenshot.png)
 
@@ -20,15 +20,15 @@ The tools that do have an interface each gave up something I wanted:
 - **Kopia** is a capable engine with its own scheduler and desktop app. charm-bak builds on restic instead: see [Why restic](#why-restic).
 - **Backrest** is a web UI and scheduler for restic. It suits a server you reach through a browser. I wanted something native to the Mac and to the terminal.
 
-What sets charm-bak apart is that it looks after every machine you have from one place. Your Mac is the control centre for any number of remotes: a Linux server, another Mac, a Windows PC. Each backs up on its own schedule with its own credentials, whether the Mac is on or not, and you add, configure, watch, browse and restore all of them from the one TUI, with no SSH and nothing to sign in to on each. A failure anywhere arrives as a notification on the Mac, and a machine that has died can still be browsed and restored from, because the Mac reads its backups directly.
+What sets charm-bak apart is that it looks after every host you have from one place. Your Mac is the control centre for any number of remotes: a Linux server, another Mac, a Windows PC. Each backs up on its own schedule with its own credentials, whether the Mac is on or not, and you add, configure, watch, browse and restore all of them from the one TUI, with no SSH and nothing to sign in to on each. A failure anywhere arrives as a notification on the Mac, and a host that has died can still be browsed and restored from, because the Mac reads its backups directly.
 
-charm-bak is the missing layer for someone who wants restic's engine, their own bucket, every machine in one place, and no homework.
+charm-bak is the missing layer for someone who wants restic's engine, their own bucket, every host in one place, and no homework.
 
 ## What it does
 
-**Backs up on its own.** Each machine's daemon checks every minute for what's due, so runs missed while a laptop slept catch up on wake. Backups, cleanup and integrity checks are all scheduled for you. A failed run posts a macOS notification, and so does a backup that had to skip files it couldn't read (a warning: the snapshot is there, without them); successes stay quiet. `^N` lists past notifications, and Enter on one shows the whole story: when, how long, and the full reason, or every skipped file and why. Clicking a notification opens those details in the TUI you have running and brings its window forward, down to the tab in Terminal, iTerm2 and kitty, and the window inside tmux or screen. kitty needs its remote control on for that; the TUI offers the two lines for `kitty.conf` the first time.
+**Backs up on its own.** Each host's daemon checks every minute for what's due, so runs missed while a laptop slept catch up on wake. Backups, cleanup and integrity checks are all scheduled for you. A failed run posts a macOS notification, and so does a backup that had to skip files it couldn't read (a warning: the snapshot is there, without them); successes stay quiet. `^N` lists past notifications, and Enter on one shows the whole story: when, how long, and the full reason, or every skipped file and why. Clicking a notification opens those details in the TUI you have running and brings its window forward, down to the tab in Terminal, iTerm2 and kitty, and the window inside tmux or screen. kitty needs its remote control on for that; the TUI offers the two lines for `kitty.conf` the first time.
 
-**Sets itself up.** First launch walks through one decision per screen: where the backups go, the details, a check that it works, and the recovery key. For S3 it can sign in to AWS in the browser and make the bucket and a key limited to that machine's own folder. The repository password is generated for you, stored in the Keychain, and shown once to write down.
+**Sets itself up.** First launch walks through one decision per screen: where the backups go, the details, a check that it works, and the recovery key. For S3 it can sign in to AWS in the browser and make the bucket and a key limited to that host's own folder. The repository password is generated for you, stored in the Keychain, and shown once to write down.
 
 **Lets you browse history like a file manager.** Sources, snapshots and files sit in columns, with a preview on the right. Press space for a Quick Look-style info panel that follows the cursor as you move.
 
@@ -36,7 +36,7 @@ charm-bak is the missing layer for someone who wants restic's engine, their own 
 
 **Shows what each backup actually did.** Every snapshot shows how much new data it stored, and `c` lists exactly what it added, removed and changed since the one before, through the whole tree. Files whose contents are the same but whose details changed (a timestamp, permissions) are listed too, muted, which explains a backup that stored new data without any file's contents changing.
 
-**Restores and compares.** Restore one file or a whole tree, as a copy or in place, onto the machine it came from or onto this Mac. Diff any file or folder in a snapshot against what's on disk now.
+**Restores and compares.** Restore one file or a whole tree, as a copy or in place, onto the host it came from or onto this Mac. Diff any file or folder in a snapshot against what's on disk now.
 
 **Picks what to back up by ticking boxes.** The folder picker is a tree over the live disk: tick what's in, untick what's out. Patterns such as `node_modules` or `*.tmp` go in a list that explains what each one matches.
 
@@ -44,9 +44,9 @@ charm-bak is the missing layer for someone who wants restic's engine, their own 
 
 **Takes things back out.** Backed up something you shouldn't have? Exclude it from future runs, or remove it from past snapshots too.
 
-**Runs on your other machines without SSH.** Add Remote shows one command to paste on a Linux box or another Mac, or into an administrator PowerShell on Windows (Tab switches between them). It installs the same daemon there as a service (on Windows with restic from winget, Volume Shadow Copy for open files, and a firewall rule), pairs it with this Mac over mutually authenticated TLS, and from then on that machine backs up on its own schedule with its own credentials, whether the Mac is awake or not. Removing one uninstalls everything the command installed there; if you also delete its backups, the AWS user charm-bak made for it goes too. You configure, browse and restore all of them from the one TUI, and their failures arrive as notifications on the Mac.
+**Runs on your other hosts without SSH.** Add Remote shows one command to paste on a Linux box or another Mac, or into an administrator PowerShell on Windows (Tab switches between them). It installs the same daemon there as a service (on Windows with restic from winget, Volume Shadow Copy for open files, and a firewall rule), pairs it with this Mac over mutually authenticated TLS, and from then on that host backs up on its own schedule with its own credentials, whether the Mac is awake or not. Removing one uninstalls everything the command installed there; if you also delete its backups, the AWS user charm-bak made for it goes too. You configure, browse and restore all of them from the one TUI, and their failures arrive as notifications on the Mac.
 
-**Keeps working when a machine is down.** The Mac reads each remote's repository itself rather than asking the remote, so a server that's crashed or a laptop that's asleep can still be browsed, compared and restored from, which is exactly when you need it. Actions that need the machine itself (editing its sources, backing it up now) are dimmed until it's back, and it's picked up within seconds when it returns.
+**Keeps working when a host is down.** The Mac reads each remote's repository itself rather than asking the remote, so a server that's crashed or a laptop that's asleep can still be browsed, compared and restored from, which is exactly when you need it. Actions that need the host itself (editing its sources, backing it up now) are dimmed until it's back, and it's picked up within seconds when it returns.
 
 **Updates its remotes itself.** The app carries the daemon built for Linux and Windows (amd64 and arm64) and for Mac remotes, and whenever the Mac connects to a remote running a different build, it sends the new one over the paired connection; the remote checks it, swaps itself and restarts in place. There's nothing to install or update by hand on a remote after the first command.
 
@@ -60,14 +60,14 @@ charm-bak is the missing layer for someone who wants restic's engine, their own 
 | Open repository format | restic's, with a published spec | same | same | Kopia's own | Apple's | Arq's own |
 | Scheduling built in | yes, catches up after sleep | no | yes | yes | yes | yes |
 | Interface | TUI and menu bar | command line | web | desktop app | system UI | desktop app |
-| Credentials handled | Keychain, per-machine keys made for you | you decide | in its config | in its config | n/a | in the app |
-| Several machines from one place | yes, paired daemons | by hand | not checked | per machine | no | per machine |
+| Credentials handled | Keychain, per-host keys made for you | you decide | in its config | in its config | n/a | in the app |
+| Several hosts from one place | yes, paired daemons | by hand | not checked | per host | no | per host |
 | Diff a backed-up file or folder against the live disk | yes | between snapshots only | not that I know of | not that I know of | no | not that I know of |
 | Open source | yes | yes | yes | yes | no | no |
 
 The other tools' columns are my understanding as of November 2026, not a tested review; check their documentation before relying on a cell. Sources: [Backrest](https://garethgeorge.github.io/backrest), [Arq pricing](https://arqbackup.com/pricing/), [Time Machine](https://support.apple.com/en-us/104984), [Kopia](https://kopia.io/docs/), [restic](https://restic.readthedocs.io).
 
-What charm-bak deliberately doesn't do: it isn't an engine (restic is), it doesn't manage buckets beyond creating one, it doesn't mount snapshots as a drive yet, and its TUI and menu bar app are macOS only. Linux and Windows machines can be backed up as remotes; a desktop UI for them is far down the list.
+What charm-bak deliberately doesn't do: it isn't an engine (restic is), it doesn't manage buckets beyond creating one, it doesn't mount snapshots as a drive yet, and its TUI and menu bar app are macOS only. Linux and Windows hosts can be backed up as remotes; a desktop UI for them is far down the list.
 
 ## Why restic
 
@@ -76,14 +76,14 @@ A backup engine is the hard part, and restic has already done it well, in the op
 What restic does:
 
 - **Maps a filesystem onto cheap object storage.** It splits files into content-defined chunks, stores each chunk once and bundles them into larger files, so a backup uploads only what changed, a moved or renamed file costs nothing, and a year of hourly snapshots takes little more than one.
-- **Encrypts everything on your machine** before it leaves, so the storage provider only ever holds ciphertext.
+- **Encrypts everything on your host** before it leaves, so the storage provider only ever holds ciphertext.
 - **Compresses** what it stores.
 - **Talks to almost any storage:** a local disk, SFTP, its own REST server, Amazon S3 and S3-compatible services, Backblaze B2, Azure, Google Cloud Storage, and anything [rclone](https://rclone.org) reaches.
 - **Keeps every snapshot whole and browsable:** list, search, read a single file, compare two snapshots, restore all or part of one, or mount the repository as a folder.
 - **Ages out old snapshots** by hourly, daily, weekly, monthly and yearly rules, and reclaims the space.
 - **Checks itself:** verifies the repository's structure and reads back stored data, and has commands to repair it.
 - **Edits history when you need it to:** rewrite snapshots to drop something that shouldn't have been backed up, or copy snapshots to another repository.
-- **Lets several machines share one repository,** with locking so they don't trip over each other.
+- **Lets several hosts share one repository,** with locking so they don't trip over each other.
 
 And why it's the engine to trust with years of history:
 
@@ -98,11 +98,11 @@ charm-bak uses most of this today. Mounting isn't wired up yet; until it is, `re
 
 Three parts, deliberately separate:
 
-- **`charm-bak-daemon`** (Go) owns everything on its machine: sources, schedule, retention, history, the repository and its credentials, and every restic call. The same code runs on the Mac and on remotes.
-- **`charm-bak.app`** (Swift, thin) is the menu bar icon, notifications and login item. It carries the daemon inside its bundle and starts it as a child, so the daemon inherits the app's Full Disk Access.
+- **`charm-bak-daemon`** (Go) owns everything on its host: sources, schedule, retention, history, the repository and its credentials, and every restic call. The same code runs on the Mac and on remotes.
+- **`charm-bak.app`** (Swift, thin) is the menu bar icon (its line says how many hosts are online), notifications and login item. It carries the daemon inside its bundle and starts it as a child, so the daemon inherits the app's Full Disk Access.
 - **The TUI** (Go, [Bubble Tea](https://github.com/charmbracelet/bubbletea)) is a pure client. It holds no credentials and never touches the repository; it talks to the daemon over a Unix socket.
 
-Secrets stay on the machine that uses them: in the Keychain on a Mac, in files only root (Linux) or SYSTEM and Administrators (Windows) can read on a remote. They are handed to restic through its environment for that one process and never appear on a command line or in a log.
+Secrets stay on the host that uses them: in the Keychain on a Mac, in files only root (Linux) or SYSTEM and Administrators (Windows) can read on a remote. They are handed to restic through its environment for that one process and never appear on a command line or in a log.
 
 `docs/design.md` covers the design, `docs/protocol.md` the socket protocol, and `AGENTS.md` the running record of decisions.
 
@@ -147,22 +147,22 @@ To try the interface without setting anything up, `go run . --fake` runs the TUI
 
 ## Storage and keys
 
-Each machine has a repository of its own, in any storage restic supports. For Amazon S3, setup can make the keys for you; for everything else (Backblaze B2, other S3-compatible services, Azure, Google Cloud Storage, SFTP, a REST server, a drive) you make a key in that service's console and paste it in. For B2, an application key limited to the bucket, and to a name prefix per machine, keeps each machine to its own backups.
+Each host has a repository of its own, in any storage restic supports. For Amazon S3, setup can make the keys for you; for everything else (Backblaze B2, other S3-compatible services, Azure, Google Cloud Storage, SFTP, a REST server, a drive) you make a key in that service's console and paste it in. For B2, an application key limited to the bucket, and to a name prefix per host, keeps each host to its own backups.
 
 ### AWS keys made for you
 
 Pick S3, then **Sign in to AWS**. charm-bak runs `aws login` in your browser, into a throwaway configuration folder that's deleted afterwards: your own `~/.aws` is never read or changed, and the sign-in isn't kept. With it, charm-bak makes:
 
 - **The bucket**, if it isn't there yet: private, encrypted (SSE-S3), moving to S3 Intelligent-Tiering, with nothing that expires or archives objects (restic manages them). A bucket that exists is used as it is.
-- **A limit** (managed policy `charm-bak-boundary-<bucket>`): reading, writing and listing that one bucket is the most any machine's key can ever do.
+- **A limit** (managed policy `charm-bak-boundary-<bucket>`): reading, writing and listing that one bucket is the most any host's key can ever do.
 - **A key manager** (IAM user `charm-bak-manager`), whose key stays in your Mac's Keychain. It can only create, change and delete users under `/charm-bak/`, and only with that limit attached. It has no access to any bucket.
-- **The machine's own user** (`charm-bak-<machine>` under `/charm-bak/`), with a policy for its own folder in the bucket, `<bucket>/<machine>/`, and nothing else. Its key goes to that machine only, with a copy in your Mac's Keychain so the Mac can read that machine's backups.
+- **The host's own user** (`charm-bak-<host>` under `/charm-bak/`), with a policy for its own folder in the bucket, `<bucket>/<host>/`, and nothing else. Its key goes to that host only, with a copy in your Mac's Keychain so the Mac can read that host's backups.
 
-The next machine needs no sign-in: **Make <machine> a key** has the key manager make its user. Removing a machine and deleting its backups deletes its user too, if charm-bak made it. **I have a key** takes one you made yourself instead, and charm-bak then leaves your IAM users alone.
+The next host needs no sign-in: **Make <host> a key** has the key manager make its user. Removing a host and deleting its backups deletes its user too, if charm-bak made it. **I have a key** takes one you made yourself instead, and charm-bak then leaves your IAM users alone.
 
-**Keys it made, it rotates.** Every 90 days (the age AWS's own checks flag), charm-bak follows AWS's procedure for each machine: the key manager makes a second key, the machine is moved onto it and checked (its repository must open with it), and the old key is deleted. If any step fails, the machine keeps its current key and the failure is a notification like any other. A machine that's off or busy is tried again within the hour. `r` in a machine's info (`i` on its header) rotates it now, if you think a key has leaked; the info shows when the key was made.
+**Keys it made, it rotates.** Every 90 days (the age AWS's own checks flag), charm-bak follows AWS's procedure for each host: the key manager makes a second key, the host is moved onto it and checked (its repository must open with it), and the old key is deleted. If any step fails, the host keeps its current key and the failure is a notification like any other. A host that's off or busy is tried again within the hour. `r` in a host's info (`i` on its header) rotates it now, if you think a key has leaked; the info shows when the key was made.
 
-**Keys from before can be adopted.** A machine using an AWS key charm-bak didn't make, for a user named `charm-bak-<machine>`, is offered adoption once (and `o` in its info does it any time). One AWS sign-in covers every machine waiting: each user moves under `/charm-bak/` with the same limits a made user has, and from then on charm-bak rotates its key and removes its user with the machine. The key itself stays the same until the first rotation.
+**Keys from before can be adopted.** A host using an AWS key charm-bak didn't make, for a user named `charm-bak-<host>`, is offered adoption once (and `o` in its info does it any time). One AWS sign-in covers every host waiting: each user moves under `/charm-bak/` with the same limits a made user has, and from then on charm-bak rotates its key and removes its user with the host. The key itself stays the same until the first rotation.
 
 ## Remotes and your network
 
@@ -187,14 +187,14 @@ One Mac is in charge. It runs the TUI and the menu bar app, and its daemon confi
  └─────────────┘            storage you own                 └─────────────────┘
 ```
 
-Adding a remote needs two connections to get through any firewall between the machines:
+Adding a remote needs two connections to get through any firewall between the hosts:
 
 | Port | Direction | When | What |
 |---|---|---|---|
 | TCP **7457** | Mac → remote | always | The Mac's daemon connects to the remote's to configure it, follow its jobs and send updates. The remote listens here; nothing else does. |
 | TCP **7458** | remote → Mac | only while Add Remote is open | The remote fetches its installer and daemon from the Mac and pairs. The Mac stops listening when pairing ends. |
 
-Port 7457 is TLS between keys pinned at pairing, so a device that isn't paired gets nothing from it. Port 7458 serves the installer only to whoever has the one-time code in the command you paste. If the remote runs a host firewall (`ufw`, `firewalld`, the macOS firewall), allow inbound TCP 7457 from the Mac; on Windows the installer adds that rule itself. Each machine also needs its own outbound route to the storage it backs up to; backups don't pass through the Mac.
+Port 7457 is TLS between keys pinned at pairing, so a device that isn't paired gets nothing from it. Port 7458 serves the installer only to whoever has the one-time code in the command you paste. If the remote runs a host firewall (`ufw`, `firewalld`, the macOS firewall), allow inbound TCP 7457 from the Mac; on Windows the installer adds that rule itself. Each host also needs its own outbound route to the storage it backs up to; backups don't pass through the Mac.
 
 The Mac finds a remote at the address it had when paired. If that changes, `e` on the remote's header has an Address tab. A remote that's off or unreachable is retried every few seconds and picked up when it's back; meanwhile its backups stay browsable and restorable from the Mac.
 
@@ -209,7 +209,8 @@ The Mac finds a remote at the address it had when paired. If that changes, `e` o
 | `c` | what a snapshot changed since the one before |
 | `d` | diff a file or folder against the live disk |
 | `p` | pin a snapshot |
-| `r` `o` | in a machine's info: rotate its AWS key now, or adopt a key charm-bak didn't make |
+| `r` `o` | in a host's info: rotate its AWS key now, or adopt a key charm-bak didn't make |
+| `/` | filter the column: type to narrow it, enter keeps it, esc clears it |
 | `i` or space | info, Quick Look style |
 | `^T` `^N` | running jobs, past notifications |
 | `?` | everything else |
@@ -218,13 +219,13 @@ The Mac finds a remote at the address it had when paired. If that changes, `e` o
 
 - **Secrets stay where they're used.** Repository passwords and storage keys live in the Mac's Keychain, and on a remote in files only root (Linux, macOS) or SYSTEM and Administrators (Windows) can read. They reach restic through that one process's environment, never a command line or a log. The TUI holds none: it talks to the daemon over a Unix socket only your user can open.
 - **Remotes are paired, not trusted by network.** Each daemon makes its own key (ECDSA P-256) the first time it starts; none ship with the app. The command you paste carries a one-time code (80 random bits, ten minutes, one use) and the Mac's key fingerprint, which `curl` checks before running anything. From then on the Mac and each remote talk only TLS 1.3 between keys pinned at pairing: port 7457 gives a device that isn't paired nothing at all.
-- **AWS keys charm-bak made are rotated every 90 days**, and on demand. Each is limited to its machine's own folder in the bucket, under a limit no key it makes can exceed.
+- **AWS keys charm-bak made are rotated every 90 days**, and on demand. Each is limited to its host's own folder in the bucket, under a limit no key it makes can exceed.
 - **Updates to remotes** travel over that pinned connection and are checked against their hash before a remote swaps them in.
 - **restic itself**, when charm-bak fetches it, is checked against the checksums restic signs with its release key.
 - **A remote can't reach into the Mac.** The Mac reads each remote's backups itself, at the location it set them up at, and nothing a repository holds (snapshot IDs, paths, names) can turn into an option for restic or an escape sequence in your terminal.
 - **The app is signed with a Developer ID and notarized by Apple.**
 
-What it can't protect against: anything running as your user on the Mac can read your Keychain the way charm-bak does, as with any app that keeps keys there, and anyone with root on a machine has that machine's backups. Found a hole? Please report it privately through GitHub's security advisories for this repository rather than in an issue.
+What it can't protect against: anything running as your user on the Mac can read your Keychain the way charm-bak does, as with any app that keeps keys there, and anyone with root on a host has that host's backups. Found a hole? Please report it privately through GitHub's security advisories for this repository rather than in an issue.
 
 ## Not there yet
 

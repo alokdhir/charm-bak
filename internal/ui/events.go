@@ -54,7 +54,7 @@ func (a *App) loadStatus() tea.Cmd {
 	return func() tea.Msg { st, err := repo.Status(context.Background()); return statusMsg{st, err} }
 }
 
-// loadSources reads every host's sources: this machine's, then each
+// loadSources reads every host's sources: this host's, then each
 // remote's (answering or not), in the order the daemon lists hosts.
 func (a *App) loadSources() tea.Cmd {
 	repo := a.repo
@@ -148,7 +148,7 @@ func (a *App) handleEvent(e protocol.Event) tea.Cmd {
 }
 
 // handleRemoteEvent applies an event a remote's daemon sent through
-// ours. The hero's job and progress are this machine's, so a remote's
+// ours. The hero's job and progress are this host's, so a remote's
 // jobs only refresh its sources and, when it's in view, its snapshots.
 func (a *App) handleRemoteEvent(e protocol.Event) tea.Cmd {
 	switch e.Name {
@@ -176,7 +176,7 @@ func (a *App) handleRemoteEvent(e protocol.Event) tea.Cmd {
 		}
 		if run.Status == protocol.RunFailed || run.Status == protocol.RunIncomplete {
 			// A remote's failure says why in the footer too, like this
-			// machine's; its red ✗ alone doesn't.
+			// host's; its red ✗ alone doesn't.
 			a.statusMsg = e.Host + ": " + a.runSummary(run)
 		}
 		cmds := []tea.Cmd{a.loadSources()}
@@ -188,7 +188,7 @@ func (a *App) handleRemoteEvent(e protocol.Event) tea.Cmd {
 	return nil
 }
 
-// localHost is this machine's name, as its daemon reports it.
+// localHost is this host's name, as its daemon reports it.
 func (a *App) localHost() string {
 	if len(a.hosts) > 0 {
 		return a.hosts[0].Name
@@ -197,7 +197,7 @@ func (a *App) localHost() string {
 }
 
 // sourceKey identifies a source across hosts: ids are only unique per
-// machine.
+// host.
 func sourceKey(s protocol.Source) string { return s.Host + "/" + s.ID }
 
 // runSummary is the footer's note on a finished job.

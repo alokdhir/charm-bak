@@ -127,7 +127,7 @@ func TestNoticeClicked(t *testing.T) {
 	src := a.sources[1]
 	f.AddRun(protocol.Run{Job: "j-x", Kind: protocol.KindBackup, Source: &src.ID, Started: testNow.Add(-time.Hour), Ended: testNow.Add(-time.Hour), Status: protocol.RunFailed, Error: "bucket said no"})
 
-	f.Notice = &protocol.Notice{Job: "j-x"} // this machine's: host ""
+	f.Notice = &protocol.Notice{Job: "j-x"} // this host's: host ""
 	drain(a, a.handleEvent(protocol.Event{Name: protocol.EventNoticeShow, NoticeShow: &protocol.NoticeEvent{Notice: *f.Notice}}))
 	d, ok := a.modal.(*diffView)
 	if !ok || d.back == nil || !strings.Contains(ansi.Strip(d.view(a)), "bucket said no") {

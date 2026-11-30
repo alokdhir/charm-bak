@@ -115,7 +115,7 @@ var migrations = []string{
 	// What a rewritten snapshot adds over the one before it, recalculated
 	// (rewrite.go): restic copies the original backup's figure.
 	`CREATE TABLE snapshot_added (snapshot TEXT PRIMARY KEY, bytes INTEGER NOT NULL);`,
-	// The built-in defaults changed (to "1 year"): a machine already
+	// The built-in defaults changed (to "1 year"): a host already
 	// backing up on the old ones keeps them, saved as its own.
 	`INSERT INTO settings (key, value)
 	SELECT 'defaults', '{"schedule":{"every":3600},"retention":{"last":10,"hourly":24,"daily":7,"weekly":4,"monthly":12,"yearly":3},"excludes":[]}'

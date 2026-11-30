@@ -144,7 +144,7 @@ func TestStoreSurvivesReopen(t *testing.T) {
 	}
 }
 
-// A machine already backing up when the built-in defaults changed keeps
+// A host already backing up when the built-in defaults changed keeps
 // the old ones, saved as its own; a new one gets the new built-ins.
 func TestStoreKeepsOldDefaults(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "db")

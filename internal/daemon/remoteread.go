@@ -14,17 +14,17 @@ import (
 )
 
 // The controller reads every remote's repository itself (Alok,
-// 2026-11-24: a machine that's off or dead is exactly when its backups
+// 2026-11-24: a host that's off or dead is exactly when its backups
 // are needed, so browsing never goes through it). Snapshot lists, folder
 // listings and file contents for a remote's sources come from restic run
 // here against that remote's repository, with the copies of its secrets
-// this machine keeps from setting it up. The relay is for what has to
+// this host keeps from setting it up. The relay is for what has to
 // happen there: sources, schedules, keys, back up now, its live disk.
 //
 // What this needs per remote is saved at each contact (remote_cache):
 // its repository (for the location), its sources, and what its database
 // knows about its snapshots that the repository doesn't (pins, notes).
-// A remote this machine holds no secrets for is relayed as before.
+// A remote this host holds no secrets for is relayed as before.
 
 // remote_cache keys.
 const (
@@ -44,7 +44,7 @@ const viewMissFor = time.Minute
 // notes; past it the saved copy is used.
 const remoteMetaWait = 5 * time.Second
 
-// remoteView is how this machine opens a remote's repository, worked out
+// remoteView is how this host opens a remote's repository, worked out
 // once and kept: ok is false when it can't (no location saved yet, or no
 // password for it here).
 type remoteView struct {
@@ -53,13 +53,13 @@ type remoteView struct {
 	at  time.Time
 }
 
-// remoteKey is a cache key for a remote's source tag, so two machines'
+// remoteKey is a cache key for a remote's source tag, so two hosts'
 // lists never mix.
 func remoteKey(host, tag string) string { return host + "\x00" + tag }
 
-// remoteEngine is the engine for host's repository, when this machine
+// remoteEngine is the engine for host's repository, when this host
 // holds what it takes: the location saved from the remote and its
-// password in this machine's secret store.
+// password in this host's secret store.
 func (c *Core) remoteEngine(host string) (Engine, bool) {
 	loc := c.remoteLocation(host)
 	if loc == "" {
@@ -82,7 +82,7 @@ func (c *Core) remoteEngine(host string) (Engine, bool) {
 		v.ok = true
 		if c.secrets == nil {
 			// The Keychain: restic and each run read the items themselves,
-			// as for this machine's own repository; nothing is held here.
+			// as for this host's own repository; nothing is held here.
 			v.cfg.PasswordCommand = KeychainCommand(repoKeychainService, host)
 			switch {
 			case envErr == nil && env != "":
@@ -516,7 +516,7 @@ func (c *Core) snapshotMeta(p protocol.SnapshotMetaParams) (protocol.SnapshotMet
 }
 
 // restoreFrom is restore with from: a remote's snapshot restored onto
-// this machine, as one of this machine's jobs.
+// this host, as one of this host's jobs.
 func (c *Core) restoreFrom(p protocol.RestoreParams) (protocol.JobResult, error) {
 	c.remotes.mu.Lock()
 	r := c.remotes.byID[p.From]

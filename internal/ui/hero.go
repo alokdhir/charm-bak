@@ -219,7 +219,7 @@ func retentionReach(r protocol.Retention, inherited bool) string {
 // what the app is doing.
 func (a *App) heroRepoCells() []heroCell {
 	// The selected row's host: a remote's source shows its repository
-	// and its daemon, not this machine's.
+	// and its daemon, not this host's.
 	if r, ok := a.selRow(); ok && a.isRemote(r.host) {
 		return a.remoteRepoCells(r.host)
 	}
@@ -263,7 +263,7 @@ func storedText(r *protocol.Repository) string {
 
 // remoteRepoCells is the second row for a remote's selection: its
 // repository and what its daemon is doing (from its status and events).
-// Daemon isn't a stop: launching and the run log are this machine's.
+// Daemon isn't a stop: launching and the run log are this host's.
 func (a *App) remoteRepoCells(host string) []heroCell {
 	val := styles.FieldValueStyle()
 	st, known := a.hostStatus[host]
@@ -393,7 +393,7 @@ func (a *App) heroGridDropping(drop map[string]bool) heroGrid {
 	g.rows[1] = secondLine(repo, g.rows[0], sel)
 	// Size over every item of the same kind, so the grid holds still as
 	// the cursor moves. Items can differ in how many cells they have (a
-	// remote's host header has Link, this machine's doesn't), so the grid
+	// remote's host header has Link, this host's doesn't), so the grid
 	// is as wide as the longest.
 	pos := a.focusedListPos()
 	measured := [][]heroCell{g.rows[1]}

@@ -147,8 +147,8 @@ func TestHostHeadersFold(t *testing.T) {
 }
 
 // o on a remote without a repository opens the setup flow, starting
-// beside this machine's repository: same backend and bucket, pantry's own
-// folder. It's checked from pantry, created through this machine's daemon,
+// beside this host's repository: same backend and bucket, pantry's own
+// folder. It's checked from pantry, created through this host's daemon,
 // shows the recovery key once, and ends in pantry's folder picker.
 func TestRemoteRepositorySetup(t *testing.T) {
 	a, pantry := newRemoteApp(t)
@@ -238,7 +238,7 @@ func TestAddSourceOnRemote(t *testing.T) {
 		t.Fatalf("pantry's sources %+v", after)
 	}
 	if mine, _ := a.repo.Sources(t.Context()); slices.ContainsFunc(mine, func(s protocol.Source) bool { return s.Name == "data" }) {
-		t.Error("the source landed on this machine too")
+		t.Error("the source landed on this host too")
 	}
 	if a.selectedSourceID() != sourceKey(after[len(after)-1]) {
 		t.Errorf("selected %q, want the new source", a.selectedSourceID())
@@ -314,11 +314,11 @@ func TestRemoteJobShowsAsRunning(t *testing.T) {
 	if h := ansi.Strip(a.sourceHealth(testNow, s)); !strings.Contains(h, "42%") {
 		t.Errorf("health %q, want progress", h)
 	}
-	// The same id on this machine isn't running.
+	// The same id on this host isn't running.
 	local := s
 	local.Host = a.localHost()
 	if running, _ := a.jobFor(local); running {
-		t.Error("pantry's job shows on this machine's source")
+		t.Error("pantry's job shows on this host's source")
 	}
 	a.handleEvent(protocol.Event{Name: protocol.EventJobFinished, Host: "pantry", JobFinished: &protocol.JobFinishedEvent{Run: protocol.Run{Job: "j-1", Source: &s.ID}}})
 	if running, _ := a.jobFor(s); running {
@@ -332,7 +332,7 @@ func TestRemoteJobShowsAsRunning(t *testing.T) {
 }
 
 // The hero's second row follows the selected row's host: a remote's
-// repository and daemon, not this machine's.
+// repository and daemon, not this host's.
 func TestHeroSecondRowFollowsHost(t *testing.T) {
 	a, pantry := newRemoteApp(t)
 	src, _ := pantry.Sources(t.Context())
@@ -456,19 +456,19 @@ func TestSpinnerWhileConnecting(t *testing.T) {
 	}
 }
 
-// e on a header opens that machine's popup: the defaults, and for a
+// e on a header opens that host's popup: the defaults, and for a
 // remote an Address tab; the hero's Where opens the Address tab.
 func TestHostAddressEdit(t *testing.T) {
 	a, _ := newRemoteApp(t)
 	cursorTo(t, a, "#studio")
 	drain(a, a.runAction(action{label: "Edit", key: keyEdit}))
-	if p, ok := a.modal.(*machinePopup); !ok || p.remote || p.host != "studio" {
+	if p, ok := a.modal.(*hostPopup); !ok || p.remote || p.host != "studio" {
 		t.Fatalf("this Mac's Edit: %T %+v", a.modal, a.modal)
 	}
 	press(a, "esc")
 	cursorTo(t, a, "#pantry")
 	press(a, "e")
-	p, ok := a.modal.(*machinePopup)
+	p, ok := a.modal.(*hostPopup)
 	if !ok || !p.remote || p.tab != mpDefaults {
 		t.Fatalf("modal %T", a.modal)
 	}
@@ -502,7 +502,7 @@ func TestHostAddressEdit(t *testing.T) {
 		}
 	}
 	press(a, "enter")
-	if p, ok := a.modal.(*machinePopup); !ok || p.tab != mpAddress {
+	if p, ok := a.modal.(*hostPopup); !ok || p.tab != mpAddress {
 		t.Errorf("Enter on Where opened %T", a.modal)
 	}
 }
@@ -516,7 +516,7 @@ func actionLabels(a *App) string {
 	return strings.Join(labels, " ")
 }
 
-// A header shows its machine's repository in the hero, and all of it
+// A header shows its host's repository in the hero, and all of it
 // (credentials' source, upkeep, defaults) in the info popup.
 func TestHeaderShowsRepository(t *testing.T) {
 	a, _ := newRemoteApp(t)
@@ -585,7 +585,7 @@ func TestRemoveHost(t *testing.T) {
 }
 
 // Add Remote: a name, the command (click or c copies), a live wait,
-// and once the machine pairs and answers, the setup flow for it.
+// and once the host pairs and answers, the setup flow for it.
 func TestAddRemote(t *testing.T) {
 	a, _ := newRemoteApp(t)
 	cursorTo(t, a, "#studio")
@@ -705,7 +705,7 @@ func mustStatus(t *testing.T, r backup.Repo) protocol.StatusResult {
 	return st
 }
 
-// Enter on a header that says what the machine still needs goes there:
+// Enter on a header that says what the host still needs goes there:
 // "setup" to the setup flow, "disk access" to the access step. Other
 // headers still fold.
 func TestHeaderTodoEnter(t *testing.T) {
@@ -864,7 +864,7 @@ func TestHeroLastRunNotCut(t *testing.T) {
 	}
 }
 
-// A machine whose AWS key charm-bak manages is rotated from its header's
+// A host whose AWS key charm-bak manages is rotated from its header's
 // info (r, hinted there), not from the action bar; it asks first, and
 // Cancel changes nothing.
 func TestRotateKeyInInfo(t *testing.T) {
@@ -929,7 +929,7 @@ func TestRotateKeyOnlyManaged(t *testing.T) {
 	}
 }
 
-// A machine on S3 with a key charm-bak didn't make is offered adoption
+// A host on S3 with a key charm-bak didn't make is offered adoption
 // once; Not now is remembered, Adopt key on its header asks again, and
 // adopting goes to this Mac's daemon.
 func TestAdoptOffer(t *testing.T) {
@@ -972,7 +972,7 @@ func TestAdoptOffer(t *testing.T) {
 	}
 }
 
-// Several machines waiting: one question, "both" for two, "all 3" from
+// Several hosts waiting: one question, "both" for two, "all 3" from
 // three on, and one adoption request for all of them.
 func TestAdoptOfferSeveral(t *testing.T) {
 	if many(2) != "both" || many(3) != "all 3" {
@@ -984,7 +984,7 @@ func TestAdoptOfferSeveral(t *testing.T) {
 	a, _ := newRemoteApp(t)
 	ctl := a.repo.(*backup.Fake)
 	c, ok := a.modal.(*confirm)
-	if !ok || c.title != "Adopt both machines' AWS keys?" || c.answers[0] != "Adopt both" {
+	if !ok || c.title != "Adopt both hosts' AWS keys?" || c.answers[0] != "Adopt both" {
 		t.Fatalf("offer: %T %+v", a.modal, c)
 	}
 	drain(a, a.modal.update(a, tea.KeyPressMsg{Code: tea.KeyEnter}))

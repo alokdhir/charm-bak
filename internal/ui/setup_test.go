@@ -12,7 +12,7 @@ import (
 	"charm-bak/internal/protocol"
 )
 
-// newBareApp is a machine with no repository yet, as on first launch.
+// newBareApp is a host with no repository yet, as on first launch.
 func newBareApp(t *testing.T, w, h int) (*App, *backup.Fake) {
 	t.Helper()
 	f := backup.NewFake(testNow)
@@ -219,7 +219,7 @@ func TestSetupAWSSteps(t *testing.T) {
 	if got := strings.Count(ansi.Strip(f.view(a)), "✓ "); got != 2 {
 		t.Errorf("%d ticks, want 2", got)
 	}
-	// Another machine's steps aren't this flow's.
+	// Another host's steps aren't this flow's.
 	a.handleEvent(protocol.Event{Name: protocol.EventAWSStep, AWSStep: &protocol.AWSStepEvent{For: "wren", Step: protocol.AWSStepUser}})
 	if f.awsDone != 2 {
 		t.Errorf("took wren's step: %d", f.awsDone)

@@ -199,7 +199,7 @@ func TestMaintenanceDue(t *testing.T) {
 	}
 }
 
-// ownEngine is a repository two machines share.
+// ownEngine is a repository two hosts share.
 type ownEngine struct {
 	Engine
 	mu        sync.Mutex
@@ -240,9 +240,9 @@ func (e *ownEngine) KeepReasons(context.Context, string, protocol.Retention, map
 	return nil, nil
 }
 
-// Deleting a machine's backups forgets its own snapshots (its sources',
+// Deleting a host's backups forgets its own snapshots (its sources',
 // kept ones of removed sources too, and its state backups) and leaves
-// another machine's in the same repository.
+// another host's in the same repository.
 func TestDeleteOwnSnapshotsLeavesForeign(t *testing.T) {
 	store := memStore(t)
 	store.SetRepository(RepositoryConfig{Location: "shared"})
@@ -559,7 +559,7 @@ type failInitEngine struct{ Engine }
 
 func (failInitEngine) Init(context.Context) error { return errors.New("bucket not found") }
 
-// Creating this machine's repository stores the password first and takes
+// Creating this host's repository stores the password first and takes
 // it back (to what was there) when creating fails.
 func TestSetupOwnStoresPasswordBeforeInit(t *testing.T) {
 	store := memStore(t)

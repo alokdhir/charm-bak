@@ -14,8 +14,8 @@ import (
 
 // srcRow is a row of the Sources column: a host header (src < 0) or a
 // source (an index into a.sources). The cursor stops on headers too:
-// Enter folds them, and they hold the machine's repository details and
-// Edit (its defaults). Even one machine has its header (Alok, 2026-11-24),
+// Enter folds them, and they hold the host's repository details and
+// Edit (its defaults). Even one host has its header (Alok, 2026-11-24),
 // so those have a place.
 type srcRow struct {
 	host string
@@ -30,24 +30,36 @@ func (a *App) grouped() bool { return len(a.hosts) > 0 }
 // srcRows lists the Sources column's rows in display order. srcCur.pos
 // indexes this list.
 func (a *App) srcRows() []srcRow {
+	f := a.srcFilter
 	if !a.grouped() {
-		rows := make([]srcRow, len(a.sources))
+		var rows []srcRow
 		for i := range a.sources {
-			rows[i] = srcRow{host: a.sources[i].Host, src: i}
+			if f == "" || rowMatches(a.sources[i].Name, f) {
+				rows = append(rows, srcRow{host: a.sources[i].Host, src: i})
+			}
 		}
 		return rows
 	}
 	var rows []srcRow
 	for _, h := range a.hosts {
-		rows = append(rows, srcRow{host: h.Name, src: -1})
-		if a.collapsed[h.Name] {
-			continue
-		}
+		// Filtered (/): a host shows when its name or a source's
+		// matches, unfolded, with the sources that match (all of them when
+		// the host's name does).
+		whole := f == "" || rowMatches(h.Name, f)
+		var srcs []srcRow
 		for i, s := range a.sources {
-			if s.Host == h.Name {
-				rows = append(rows, srcRow{host: h.Name, src: i})
+			if s.Host == h.Name && (whole || rowMatches(s.Name, f)) {
+				srcs = append(srcs, srcRow{host: h.Name, src: i})
 			}
 		}
+		if !whole && len(srcs) == 0 {
+			continue
+		}
+		rows = append(rows, srcRow{host: h.Name, src: -1})
+		if f == "" && a.collapsed[h.Name] {
+			continue
+		}
+		rows = append(rows, srcs...)
 	}
 	return rows
 }
@@ -150,7 +162,7 @@ func (a *App) foldHost(collapse bool) tea.Cmd {
 
 // addHost is where a new source goes: the selected row's host when it's
 // answering (Add on pantry's header or one of its sources adds on
-// pantry), else this machine.
+// pantry), else this host.
 func (a *App) addHost() string {
 	if r, ok := a.selRow(); ok && r.host != "" && r.host != a.localHost() && a.findHost(r.host).State == protocol.HostOK {
 		return r.host
@@ -158,11 +170,11 @@ func (a *App) addHost() string {
 	return a.localHost()
 }
 
-// isRemote reports whether host is another machine than this one.
+// isRemote reports whether host is another host than this one.
 func (a *App) isRemote(host string) bool { return host != "" && host != a.localHost() }
 
 // homeFor is the home folder paths are shown relative to (~): this
-// machine's, none for a remote (its daemon runs as root, so / is home).
+// host's, none for a remote (its daemon runs as root, so / is home).
 func (a *App) homeFor(host string) string {
 	if a.isRemote(host) {
 		return ""

@@ -35,7 +35,7 @@ type ResticEngine struct {
 }
 
 // noLock goes on every read. The daemon never reads while its own prune
-// runs (Core.readable), and each machine has its own repository, so the
+// runs (Core.readable), and each host has its own repository, so the
 // lock only costs time: about 0.4s per call on S3 (measured 2026-11-20).
 // A prune run by hand meanwhile can make a read fail, never damage data.
 const noLock = "--no-lock"
@@ -156,7 +156,7 @@ type output struct {
 const stderrKeep = 8 << 10
 
 // run runs restic. Every call ends its options with "--" before snapshot
-// IDs and paths: those can come from a repository another machine writes
+// IDs and paths: those can come from a repository another host writes
 // (a remote's, which this Mac reads), and one that looked like an option
 // ("--password-command=…") would otherwise be one.
 //
@@ -408,7 +408,7 @@ func (r *ResticEngine) Probe(ctx context.Context) (ProbeResult, error) {
 // (init) or call it empty (probe). Only macOS mounts drives in one place.
 //
 // The folder above a local repository must exist too: restic would make
-// every missing folder on the way, so a mistyped path (another machine's,
+// every missing folder on the way, so a mistyped path (another host's,
 // say) would quietly become a new tree. Only the last folder is made.
 func missingVolume(location string) string {
 	if !strings.HasPrefix(location, "/") {
@@ -422,7 +422,7 @@ func missingVolume(location string) string {
 	}
 	parent := filepath.Dir(filepath.Clean(location))
 	if fi, err := os.Stat(parent); err != nil || !fi.IsDir() {
-		return "There's no folder " + parent + " on this machine; only the last folder is made."
+		return "There's no folder " + parent + " on this host; only the last folder is made."
 	}
 	return ""
 }
@@ -775,7 +775,7 @@ func unreadText(item, msg string) string {
 // treeArgs refuses what can't be a snapshot ID or a path in a snapshot
 // before it reaches restic: a snapshot ID is hex (restic's own, or a
 // prefix of one), a path is absolute. Both can come from a repository
-// another machine writes (a remote's snapshot paths, which this Mac
+// another host writes (a remote's snapshot paths, which this Mac
 // reads); with "--" they can't be options anyway, and this keeps them
 // from being anything else either.
 func treeArgs(snapshot string, paths ...string) error {

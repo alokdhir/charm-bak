@@ -25,7 +25,7 @@ import (
 // It never builds a restic command; that's the Engine's job.
 type Core struct {
 	Version string
-	// Name is this machine's host name, as remotes and the TUI know it.
+	// Name is this host's host name, as remotes and the TUI know it.
 	Name string
 	// SecretDir is where repository_set keeps secrets in owner-only
 	// files; empty where they live in the Keychain (the Mac).
@@ -67,9 +67,9 @@ type Core struct {
 	// being recorded (the database refused it): the scheduler waits a
 	// full interval from then, as it would from a recorded run.
 	lastTry map[string]time.Time
-	// rotating names the machine each queued or running key rotation is
-	// for, by job ID; rotateTried is when each machine's was last queued.
-	rotating    sync.Map // job ID -> machine
+	// rotating names the host each queued or running key rotation is
+	// for, by job ID; rotateTried is when each host's was last queued.
+	rotating    sync.Map // job ID -> host
 	rotateTried map[string]time.Time
 	// notice is a clicked notification no TUI has taken yet (noticeKeep).
 	notice    *protocol.Notice
@@ -120,7 +120,7 @@ const (
 	// After a cleanup that failed or was cancelled, the next try.
 	maintenanceRetry = time.Hour
 	// Cleanup locks out every read while it runs, so it waits for the
-	// night (local time), unless it's this long overdue: a machine
+	// night (local time), unless it's this long overdue: a host
 	// that's off at night still gets cleaned.
 	maintenanceFrom, maintenanceUntil = 1, 5 // 01:00 to 05:00
 	maintenanceOverdue                = 24 * time.Hour
@@ -255,7 +255,7 @@ func (c *Core) runNextLocked() {
 	c.publish(protocol.Event{Name: protocol.EventJobStarted, JobStarted: &protocol.JobStartedEvent{Job: job}})
 	c.publish(protocol.Event{Name: protocol.EventStateChanged, StateChanged: &protocol.StateChangedEvent{State: c.stateLocked(), Job: &job}})
 	go func() {
-		// A machine getting its own restic at start: wait for that first.
+		// A host getting its own restic at start: wait for that first.
 		waitRestic(ctx)
 		o := p.work(ctx, job)
 		if ctx.Err() != nil && o.status == protocol.RunFailed {
@@ -1458,7 +1458,7 @@ func diffLive(saved []protocol.Entry, dir string) []protocol.DiffEntry {
 
 // readLive reads the first limit bytes of a regular file on disk.
 // listLive is ls on the disk as it is now (snapshot "live"): what the
-// add-source picker browses, on whichever machine the source will be.
+// add-source picker browses, on whichever host the source will be.
 // Entries that vanish or can't be read mid-listing are skipped, and so
 // are Windows' hidden system entries (hiddenSystem).
 func listLive(dir string) ([]protocol.Entry, error) {

@@ -153,14 +153,14 @@ func TestOfflineActionsOpenTheDialog(t *testing.T) {
 	}
 }
 
-// The machine popup still opens for an offline remote (its Address tab is
-// the fix for a moved machine); saving its defaults says it can't, and
+// The host popup still opens for an offline remote (its Address tab is
+// the fix for a moved host); saving its defaults says it can't, and
 // comes back to the popup.
-func TestOfflineMachineEdit(t *testing.T) {
+func TestOfflineHostEdit(t *testing.T) {
 	a, _, pantry := newOfflineApp(t, 160, 40, true)
 	cursorTo(t, a, "#pantry")
 	press(a, "e")
-	p, ok := a.modal.(*machinePopup)
+	p, ok := a.modal.(*hostPopup)
 	if !ok {
 		t.Fatalf("e on the header: %T", a.modal)
 	}
@@ -174,14 +174,14 @@ func TestOfflineMachineEdit(t *testing.T) {
 	}
 	press(a, "enter")
 	if a.modal != p {
-		t.Errorf("OK went to %T, want the machine popup back", a.modal)
+		t.Errorf("OK went to %T, want the host popup back", a.modal)
 	}
 	if pantry.Refused != before {
 		t.Error("the save reached the offline remote")
 	}
 }
 
-// The action bar dims exactly the actions the offline machine blocks, and
+// The action bar dims exactly the actions the offline host blocks, and
 // none for one that's answering.
 func TestActionBarDimsBlockedActions(t *testing.T) {
 	dimmed := func(a *App) string {
@@ -270,9 +270,9 @@ func TestRestoreFromOfflineRemote(t *testing.T) {
 	}
 }
 
-// An answering remote offers both machines, and the popup keeps its size
+// An answering remote offers both hosts, and the popup keeps its size
 // whichever is chosen.
-func TestRestoreToEitherMachine(t *testing.T) {
+func TestRestoreToEitherHost(t *testing.T) {
 	a, pantry := newRemoteApp(t)
 	local := a.repo.(*backup.Fake)
 	pantrySource(t, a)

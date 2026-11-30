@@ -15,7 +15,7 @@ import (
 )
 
 // openNotice opens one notification's details over ^N: what ran, when,
-// on which machine, and the whole reason; for a backup that skipped
+// on which host, and the whole reason; for a backup that skipped
 // files, every one of them with why (fetched now: history leaves them
 // out). Esc goes back to the list, Enter to the source.
 func (a *App) openNotice(list *noticeList, n notice) tea.Cmd {

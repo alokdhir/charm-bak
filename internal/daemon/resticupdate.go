@@ -10,7 +10,7 @@ import (
 
 // Two restics belong to charm-bak rather than to a package manager: on
 // Windows the copy beside the daemon (the service runs as SYSTEM, without
-// the PATH of whoever installed restic), and on a Mac or Linux machine
+// the PATH of whoever installed restic), and on a Mac or Linux host
 // without a recent enough restic the daemon's own (resticmanaged.go).
 // Once a week, while nothing's running, restic's own self-update replaces
 // either with the latest release (downloaded from GitHub, its signature
@@ -28,7 +28,7 @@ var resticUpdating atomic.Bool
 // resticSelfUpdateIfDue starts the weekly update in the background when
 // it's due; the caller has checked that the queue is empty.
 func (c *Core) resticSelfUpdateIfDue(now time.Time) {
-	// Windows' copy beside the daemon, or a Mac or Linux machine's own
+	// Windows' copy beside the daemon, or a Mac or Linux host's own
 	// (resticmanaged.go); a restic installed some other way is updated
 	// that way.
 	bin := FindRestic()

@@ -20,7 +20,7 @@ import (
 // output is deterministic.
 type Fake struct {
 	Now time.Time
-	// Name is the fixture machine's host name.
+	// Name is the fixture host's host name.
 	Name string
 
 	mu     sync.Mutex // guards everything below against the changes in fakewrite.go
@@ -56,7 +56,7 @@ type Fake struct {
 	AWS      protocol.AWSStatusResult
 	AWSCalls []protocol.AWSKeysParams
 
-	// Refused counts calls that failed because this machine is offline.
+	// Refused counts calls that failed because this host is offline.
 	Refused int
 	// Restores is every restore asked for, oldest first.
 	Restores []protocol.RestoreParams
@@ -218,7 +218,7 @@ func (f *Fake) addTree(snap, dirPath string, children []fakeNode) (size, files i
 	return size, files
 }
 
-// goneLocked is the error for a call that needs this machine's daemon,
+// goneLocked is the error for a call that needs this host's daemon,
 // nil while it answers.
 func (f *Fake) goneLocked() error {
 	if f.offline {
@@ -229,7 +229,7 @@ func (f *Fake) goneLocked() error {
 }
 
 // unsavedLocked is the error for a call the controller answers itself for
-// a remote that's down, nil when it can (or the machine answers).
+// a remote that's down, nil when it can (or the host answers).
 func (f *Fake) unsavedLocked() error {
 	if f.offline && f.unsaved {
 		return f.goneLocked()
@@ -271,7 +271,7 @@ func (f *Fake) Snapshots(_ context.Context, source string) ([]protocol.Snapshot,
 func (f *Fake) List(_ context.Context, snapshot, dir string) ([]protocol.Entry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	// The live disk needs the machine; a snapshot only its repository.
+	// The live disk needs the host; a snapshot only its repository.
 	if err := f.readErrLocked(snapshot); err != nil {
 		return nil, err
 	}
@@ -398,7 +398,7 @@ func (f *Fake) Diff(_ context.Context, snapshot, dir string) ([]protocol.DiffEnt
 	return append(out, protocol.DiffEntry{Name: "new-on-disk.txt", Type: protocol.TypeFile, Change: protocol.ChangeAdded}), nil
 }
 
-// AddRemote pairs another fixture machine, with its own sources, for
+// AddRemote pairs another fixture host, with its own sources, for
 // tests of the multi-host TUI; down makes it a remote that isn't answering.
 func (f *Fake) AddRemote(name string, down bool) *Fake {
 	r := NewFake(f.Now)
@@ -406,7 +406,7 @@ func (f *Fake) AddRemote(name string, down bool) *Fake {
 	for i := range r.sources {
 		r.sources[i].Host = name
 		old := r.sources[i].ID
-		r.sources[i].ID = name[:1] + old // ids differ across machines, as in life
+		r.sources[i].ID = name[:1] + old // ids differ across hosts, as in life
 		r.snapshots[r.sources[i].ID] = r.snapshots[old]
 	}
 	r.sources = r.sources[:1]

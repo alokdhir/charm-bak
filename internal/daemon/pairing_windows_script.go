@@ -18,7 +18,7 @@ import (
 // only, pairs, and runs the daemon as the service charm-bak listening on
 // the remote port, restarted on failure (which is also how a self-update
 // takes effect), with a firewall rule for that port.
-var windowsScript = template.Must(template.New("install.ps1").Parse(`# charm-bak: {{if .Repair}}reinstall this machine's backup daemon (controlled by {{.Controller}}), keeping its state.{{else}}install this machine's backup daemon and pair it with {{.Controller}}.{{end}}
+var windowsScript = template.Must(template.New("install.ps1").Parse(`# charm-bak: {{if .Repair}}reinstall this host's backup daemon (controlled by {{.Controller}}), keeping its state.{{else}}install this host's backup daemon and pair it with {{.Controller}}.{{end}}
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
@@ -67,7 +67,7 @@ if (-not (Test-Path $restic)) {
 if ($LASTEXITCODE -ne 0) { Write-Host 'charm-bak: pairing failed' -ForegroundColor Red; exit 1 }
 {{end}}
 if (-not (Get-Service charm-bak -ErrorAction SilentlyContinue)) {
-  New-Service -Name charm-bak -BinaryPathName ('"' + $exe + '" -name {{.Name}} -listen :{{.RemotePort}}') -StartupType Automatic -DisplayName 'charm-bak backup daemon' -Description 'Backs up this machine (controlled by {{.Controller}})' | Out-Null
+  New-Service -Name charm-bak -BinaryPathName ('"' + $exe + '" -name {{.Name}} -listen :{{.RemotePort}}') -StartupType Automatic -DisplayName 'charm-bak backup daemon' -Description 'Backs up this host (controlled by {{.Controller}})' | Out-Null
 }
 sc.exe failure charm-bak reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Null
 sc.exe failureflag charm-bak 1 | Out-Null

@@ -15,12 +15,12 @@ import (
 	"charm-bak/internal/ui/styles"
 )
 
-// setupFlow sets up a machine's repository, one decision per screen:
-// where (a backend), its details, a check run on that machine (nothing
+// setupFlow sets up a host's repository, one decision per screen:
+// where (a backend), its details, a check run on that host (nothing
 // there: create; a repository: its password connects), the recovery key
 // when one was made, then on to choosing what to back up. It opens by
-// itself when this machine has no repository, and from the Repository
-// popup (o) for any machine without one.
+// itself when this host has no repository, and from the Repository
+// popup (o) for any host without one.
 type setupFlow struct {
 	host   string
 	remote bool
@@ -30,7 +30,7 @@ type setupFlow struct {
 	backend backends.Backend
 	inputs  []textinput.Model
 	field   int
-	// prefill is where another machine's repository is, for starting a
+	// prefill is where another host's repository is, for starting a
 	// new one beside it.
 	prefill map[string]map[string]string // by backend id
 
@@ -111,8 +111,8 @@ type setupDoneMsg struct {
 	err error
 }
 
-// startSetup opens the flow for host, starting from this machine's
-// repository when host is another machine and this one has one: the
+// startSetup opens the flow for host, starting from this host's
+// repository when host is another host and this one has one: the
 // same backend and bucket, host's own folder.
 func (a *App) startSetup(host string) tea.Cmd {
 	f := &setupFlow{host: host, remote: host != a.localHost(), prefill: map[string]map[string]string{}}
@@ -136,7 +136,7 @@ func (a *App) startSetup(host string) tea.Cmd {
 }
 
 // noRepository reports whether host is known to have no repository yet:
-// this machine from its status, a remote from the status fetched with its
+// this host from its status, a remote from the status fetched with its
 // sources. Unknown (not answering, not loaded) is false.
 func (a *App) noRepository(host string) bool {
 	if host == a.localHost() {
@@ -175,12 +175,12 @@ func (f *setupFlow) howOptions() []howOption {
 	}
 	return append(opts,
 		howOption{keySignIn, "Sign in to AWS",
-			"In your browser. charm-bak makes the bucket if it isn't there, a key that can only reach " + f.host + "'s folder, and a limited key of its own so the next machine needs no sign-in. Your sign-in isn't kept.", true},
+			"In your browser. charm-bak makes the bucket if it isn't there, a key that can only reach " + f.host + "'s folder, and a limited key of its own so the next host needs no sign-in. Your sign-in isn't kept.", true},
 		howOption{keyTyped, "I have a key", "An access key and secret you made in the AWS console.", false})
 }
 
 // hidden reports whether field i is left out: a made key isn't typed,
-// and its folder is the machine's name (the key reaches only that).
+// and its folder is the host's name (the key reaches only that).
 func (f *setupFlow) hidden(i int) bool {
 	if f.keyFrom == keyTyped {
 		return false
@@ -323,7 +323,7 @@ func (f *setupFlow) values() map[string]string {
 	return v
 }
 
-// check builds the location and asks the machine that will use it what's
+// check builds the location and asks the host that will use it what's
 // there. A required field left empty gets the cursor instead.
 func (f *setupFlow) check(a *App) tea.Cmd {
 	for i, fl := range f.backend.Fields {
@@ -350,7 +350,7 @@ func (f *setupFlow) check(a *App) tea.Cmd {
 	}
 }
 
-// makeKey asks this Mac's daemon for the machine's key: signing in to
+// makeKey asks this Mac's daemon for the host's key: signing in to
 // AWS in the browser first, or with the key manager.
 func (f *setupFlow) makeKey(a *App) tea.Cmd {
 	p := protocol.AWSKeysParams{Host: f.host, SignIn: f.signsIn()}
@@ -403,7 +403,7 @@ func (f *setupFlow) keysMade(a *App, res protocol.AWSKeysResult) tea.Cmd {
 }
 
 // setup creates the repository (create) or connects to the one there,
-// through this machine's daemon, which keeps or sends the secrets.
+// through this host's daemon, which keeps or sends the secrets.
 func (f *setupFlow) setup(a *App, create bool) tea.Cmd {
 	p := protocol.RepositorySetupParams{Host: f.host, Location: f.location, Env: f.env, Init: create}
 	f.busy, f.err = "creating", nil
@@ -590,7 +590,7 @@ func (f *setupFlow) keys(a *App, msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// blurb is a backend's line in the list. A folder is on the machine
+// blurb is a backend's line in the list. A folder is on the host
 // being set up, which for a remote isn't this Mac: say whose.
 func (f *setupFlow) blurb(be backends.Backend) string {
 	if be.ID == "local" && f.remote {
@@ -599,7 +599,7 @@ func (f *setupFlow) blurb(be backends.Backend) string {
 	return be.Blurb
 }
 
-// where is the location as shown: a folder says which machine it's on.
+// where is the location as shown: a folder says which host it's on.
 func (f *setupFlow) where() string {
 	if f.backend.ID == "local" {
 		return f.location + " on " + f.host
@@ -835,7 +835,7 @@ func (f *setupFlow) creates() (string, []string, string) {
 	return "Enter signs in to AWS in your browser (the sign-in isn't kept), then creates:",
 		[]string{
 			"Bucket " + bucket + ", if it isn't there (private, encrypted)",
-			"IAM user charm-bak-manager, policy charm-bak-boundary-" + bucket + ": they only make users like the next one, so the next machine needs no sign-in",
+			"IAM user charm-bak-manager, policy charm-bak-boundary-" + bucket + ": they only make users like the next one, so the next host needs no sign-in",
 			user,
 		},
 		""

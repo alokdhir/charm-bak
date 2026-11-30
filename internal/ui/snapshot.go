@@ -55,11 +55,12 @@ func (a *App) togglePin() tea.Cmd {
 	return a.setSnapshot(protocol.SnapshotSetParams{ID: s.ID, Pinned: &pin}, what)
 }
 
-// applySnapshot puts a changed snapshot in place.
-func (a *App) applySnapshot(msg snapshotSetMsg) {
+// applySnapshot puts a changed snapshot in place; a filter it no longer
+// matches moves the cursor off it.
+func (a *App) applySnapshot(msg snapshotSetMsg) tea.Cmd {
 	if msg.err != nil {
 		a.statusMsg = "error: " + msg.err.Error()
-		return
+		return nil
 	}
 	for i := range a.snaps {
 		if a.snaps[i].ID == msg.snap.ID {
@@ -67,6 +68,7 @@ func (a *App) applySnapshot(msg snapshotSetMsg) {
 		}
 	}
 	a.statusMsg = msg.what
+	return a.fitFilter(colSnapshots)
 }
 
 // noteForm edits a snapshot's note. Empty clears it. Enter or ↓ in the
@@ -101,8 +103,7 @@ func (f *noteForm) update(a *App, msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		a.modal = nil
-		a.applySnapshot(msg)
-		return nil
+		return a.applySnapshot(msg)
 	case tea.KeyPressMsg:
 		if f.sending {
 			return nil

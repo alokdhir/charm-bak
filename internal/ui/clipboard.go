@@ -12,7 +12,7 @@ import (
 
 // copyToClipboardCmd copies text through the terminal with OSC 52, so it
 // also works over SSH and tmux, where pbcopy would only reach the remote
-// machine's clipboard. It builds the sequence itself instead of calling
+// host's clipboard. It builds the sequence itself instead of calling
 // tea.SetClipboard, because that ends the sequence with BEL, which some
 // terminals (kitty) also ring as a bell. ESC \ is the equally valid
 // terminator with no bell byte.

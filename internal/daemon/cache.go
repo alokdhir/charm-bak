@@ -23,7 +23,7 @@ import (
 //     snapshot opened once is instant from then on, across daemon
 //     restarts too, and a folder is read without holding its whole tree.
 //     Listing a source's snapshots warms the newest one's tree. The same
-//     cache serves this machine's repository and the remotes' the
+//     cache serves this host's repository and the remotes' the
 //     controller reads (remoteread.go).
 //   - snapshot lists, per source tag, until a job finishes (any job can
 //     add or drop snapshots) or snapListTTL passes (restic run by hand).
@@ -165,7 +165,7 @@ func (c *Core) list(ctx context.Context, snapshot, dir string) ([]protocol.Entry
 	return c.listVia(ctx, snapshot, dir, c.readable)
 }
 
-// listVia is list with the engine to read through: this machine's, or a
+// listVia is list with the engine to read through: this host's, or a
 // remote's repository (remoteread.go). A snapshot id names one snapshot
 // whichever repository it's in, so the tree cache is shared.
 func (c *Core) listVia(ctx context.Context, snapshot, dir string, readable func() (Engine, error)) ([]protocol.Entry, error) {
@@ -245,8 +245,8 @@ func (c *Core) snapshots(ctx context.Context, engine Engine, tag string) ([]Engi
 	return c.snapshotsKeyed(ctx, engine, tag, tag)
 }
 
-// snapshotsKeyed caches under key: the tag for this machine's repository,
-// host and tag for a remote's (remoteKey), so machines never mix.
+// snapshotsKeyed caches under key: the tag for this host's repository,
+// host and tag for a remote's (remoteKey), so hosts never mix.
 func (c *Core) snapshotsKeyed(ctx context.Context, engine Engine, key, tag string) ([]EngineSnapshot, error) {
 	c.mu.Lock()
 	hit, ok := c.snapLists[key]

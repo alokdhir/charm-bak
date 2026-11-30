@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -162,7 +163,28 @@ func (a *App) renderColumn(i, width, height int) string {
 		}
 	}
 
+	// A filtered column shows only its matches; the cursor and scroll
+	// count shown rows.
+	if vis, ok := a.visibleRows(i); ok {
+		shown := make([]string, 0, len(vis))
+		var shownPinned []bool
+		for _, r := range vis {
+			shown = append(shown, rows[r])
+			if r < len(pinned) {
+				shownPinned = append(shownPinned, pinned[r])
+			}
+		}
+		rows, pinned = shown, shownPinned
+		cur = cursor{pos: slices.Index(vis, cur.pos), off: cur.off}
+		if cur.pos >= 0 {
+			cur.keep(height - 1)
+		}
+	}
+
 	switch {
+	case a.filterOf(i) != "" && len(rows) == 0:
+		rows = append(rows, styles.MutedStyle().Render("no matches"))
+		cur.pos = -1
 	case i == colSources && !a.sourcesKnown:
 		// Before the first answer: "none yet" would be a wrong claim.
 		rows = append(rows, styles.MutedStyle().Render("loading…"))
@@ -175,7 +197,7 @@ func (a *App) renderColumn(i, width, height int) string {
 	if i == a.col {
 		titleStyle = styles.FocusedTitleStyle()
 	}
-	b.WriteString(titleStyle.Render(fitRow(" "+title, "", width)))
+	b.WriteString(titleStyle.Render(fitRow(" "+title, a.filterTitle(i, width-lipgloss.Width(" "+title)-2), width)))
 	for r := cur.off; r < min(cur.off+height-1, len(rows)); r++ {
 		b.WriteString("\n")
 		line := " " + rows[r] + " "
@@ -228,7 +250,7 @@ func (a *App) hostHeaderRow(name string, width int) string {
 	h := a.findHost(name)
 	mark := "▾ "
 	right := ""
-	if a.collapsed[name] {
+	if a.collapsed[name] && a.srcFilter == "" {
 		mark = "▸ "
 		right = styles.MutedStyle().Render(fmt.Sprint(a.hostSourceCount(name)))
 	}

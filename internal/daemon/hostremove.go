@@ -45,7 +45,7 @@ func (c *Core) removeHost(ctx context.Context, p protocol.HostRemoveParams) (pro
 	}
 	// Its AWS user goes with its backups, if charm-bak made its key.
 	if p.DeleteBackups {
-		if note := c.awsDeleteMachineUser(ctx, p.Name); note != "" {
+		if note := c.awsDeleteHostUser(ctx, p.Name); note != "" {
 			res.Message = strings.TrimSpace(res.Message + " " + note)
 		}
 	}
@@ -96,7 +96,7 @@ func cleanupByHand(name, goos string) string {
 }
 
 // uninstall handles uninstall on a remote: stop every job, delete this
-// machine's snapshots if asked, and only then reply and hand over to main
+// host's snapshots if asked, and only then reply and hand over to main
 // (Uninstall), which removes the service, executable and state and
 // exits. A deletion that fails is the reply: nothing is uninstalled, so
 // the controller keeps the pairing and its copies of the secrets, and
@@ -127,7 +127,7 @@ func (c *Core) uninstall(p protocol.UninstallParams) (protocol.Empty, error) {
 }
 
 // deleteOwnSnapshots forgets every snapshot this daemon made and prunes.
-// In a repository other machines also use, theirs stay: this one's are
+// In a repository other hosts also use, theirs stay: this one's are
 // its sources' (by tag, for every source it has or ever ran) and its own
 // state backups.
 func (c *Core) deleteOwnSnapshots() error {
@@ -155,7 +155,7 @@ func (c *Core) deleteOwnSnapshots() error {
 		}
 	}
 	if foreign > 0 {
-		logf("deleting backups: leaving %d snapshots that aren't this machine's", foreign)
+		logf("deleting backups: leaving %d snapshots that aren't this host's", foreign)
 	}
 	if len(ids) > 0 {
 		if err := engine.Forget(ctx, ids); err != nil {
