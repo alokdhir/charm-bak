@@ -59,7 +59,41 @@ How charm-bak is put together. Why each piece is the way it is: `docs/notes.md` 
 
 ## Socket protocol
 
-Newline-delimited JSON over a Unix socket that only its owner can open. Requests and replies are matched by `id`; events arrive on a connection that subscribed. The full contract, with an example of every method and event, is `docs/protocol.md` and `testdata/protocol/`.
+Newline-delimited JSON over a Unix socket that only its owner can open. Requests and replies are matched by `id`; events arrive on a connection that subscribed. The contract, with an example of every method and event, is [protocol.md](protocol.md) and `testdata/protocol/`.
+
+## Behind the protocol
+
+What the daemon does for the methods whose wire shape is in [protocol.md](protocol.md).
+
+**Reading**
+- `hello` isn't enforced; a connection that only subscribes may skip it.
+- `ls` with `"live"` skips entries that vanish mid-listing. `dump` caps `max` at 1 MiB (also when it's 0 or absent) and guesses `binary` from the first bytes. `changes` comes from `restic diff --metadata` and is cached: two snapshots never change. A folder's path in it ends in `/`; touched folders aren't listed.
+- `restore` keeps each path's place below the deepest folder the paths share (`/a/b/f.txt` to `/tmp/x` makes `/tmp/x/f.txt`), so `"original"` puts things back where they were. restic makes a missing target; `always` still skips files whose contents match.
+- `cancel` stops restic with SIGINT, which lets it remove its lock and keep what it finished.
+- `RepositoryInfo` describes credentials by where they come from ("Keychain charm-bak-repo / studio"); a password command that isn't the usual Keychain lookup isn't shown at all, since it could contain the password.
+
+**Settings**
+- `defaults_set` sends `source_changed` for every source, since the ones that inherit now show and run on the new values.
+- `source_rewrite` runs `restic rewrite --forget --tag src:<id> --exclude …` (each changed snapshot is replaced by one whose `original` is the old ID; it locks the repository, so reads answer `busy`), moves notes and pins to the replacements, then prunes. It doesn't change the source's own excludes. The menu bar app notifies when it finishes.
+- `repository_probe` runs on the host that will use the location (its network, drives and keys) with restic `cat config`; it stops at restic's first retry, so a wrong key answers in a second or two. A location under `/Volumes/<drive>` whose drive isn't mounted fails with "The drive … isn't connected." rather than restic making the folder on the startup disk.
+- `repository_setup` on a Mac puts the secrets in the Keychain (`charm-bak-repo/<host>`, credentials as `charm-bak-env/<host>`); a remote gets them through `repository_set`, and the Mac keeps the same copy. Without `init`, the password must open the repository there (checked first).
+- `repository_set` writes `repo-password`, `aws` (`KEYID:SECRET`) and `credentials` (JSON) as 0600 files in a 0700 state directory, then inits or checks the repository, drops caches and sends `state_changed`. restic reads the password file itself (`RESTIC_PASSWORD_FILE`). `busy` while a job runs.
+
+**Hosts**
+- `pair_start` makes a one-time code (10 minutes, single use) and serves, on port 7458 with the daemon's identity key: the install script (`/i/<code>`), the daemons (`/d/<code>/<arch>`, and a Mac remote's bundle as a tar.gz under `/m/`) and the pairing call (`POST /p/<code>`, where the remote presents its key in the TLS handshake). The command is `curl -fsS --pinnedpubkey '<pin>' -k https://<lan ip>:7458/i/<code> | sudo sh`: `-k` because the certificate is self-signed, and the pin is the check (curl enforces it even with `-k`; `TestPairing`). A new `pair_start` replaces one in progress.
+- `host_repair` serves the same script minus pairing: it reinstalls the daemon (a Mac's whole bundle) and its service, leaving the state directory (database, identity key, secrets, pairing) alone.
+- `host_set` takes `host` or `host:port` (7457 if omitted), reconnects at once and sends `host_changed`. The pin doesn't change, so another machine at that address is still refused.
+- `host_remove` sends `uninstall`, then unpairs. A remote that doesn't answer is unpaired anyway and `message` gives the commands to run there, unless `delete_backups` (only the remote can delete them: `host_unreachable`). A remote that answers with an error stays paired. With `delete_backups` the Mac also drops its Keychain copies of the remote's secrets and deletes the AWS user charm-bak made for it.
+- `uninstall` pauses, cancels jobs and, with `delete_backups`, forgets the remote's own snapshots (its sources' and `charm-bak:state`; other hosts' in a shared repository stay) and prunes, all before replying; if that fails nothing is uninstalled. Then it disables and deletes its service, executable and state directory, and exits. The repository stays.
+- `access_settings` reveals the bundle in Finder and opens System Settings at Full Disk Access in the logged-in user's session (`launchctl asuser`); `bad_request` off macOS or with nobody logged in. `full_disk_access` in `status` is whether the daemon can open the system TCC database.
+- `self_update`: whenever the Mac connects to a remote whose `build` differs from the daemon it carries for that OS and CPU, it sends it, once per run in each form. The remote stages the pieces beside its executable, checks the SHA-256 on the last one, renames it over its executable and re-execs after a clean shutdown (exit 75 if exec fails, for the service manager to restart it). `busy` while a job runs; out-of-order pieces or a bad hash change nothing. A Mac remote running from its bundle (`bundle`) gets the whole bundle as a tar.gz, unpacked beside its own and swapped in, so the Info.plist and signature follow; one that isn't is reinstalled with Add Remote instead. The Mac's own daemon refuses: it ships inside the signed app.
+- `notice_show` is kept two minutes; `notice_take` hands it to one TUI.
+
+**AWS**
+- `aws_keys` with `sign_in` runs `aws login` (browser sign-in into a temporary config folder, never `~/.aws`; up to 10 minutes) and with those credentials: makes the bucket if missing (`charm-bak-<account id>` by default; private, SSE-S3, a lifecycle transition to Intelligent-Tiering, nothing that expires or archives), the managed policy `charm-bak-boundary-<bucket>` (that bucket only: the most any host's key can do), and the key manager, IAM user `charm-bak-manager` with no S3 access that can only create, change and delete users at path `/charm-bak/` and only with that boundary (`iam:PermissionsBoundary` conditions, IAM's documented delegation pattern). Its key goes into the Keychain (`charm-bak-aws/manager`). Each sign-in adds its bucket to those the manager serves.
+- Either way the host gets IAM user `charm-bak-<host>` at `/charm-bak/` with the boundary and an inline policy for `<bucket>/<host>/` only; old keys are deleted and the reply waits until the new key works (IAM is eventually consistent). A same-named user charm-bak didn't make is refused.
+- `key_rotate` queues a `rotate` job: the manager makes a second key, the host is moved onto it and checked, this Mac's copy follows, the old key is deleted; any failure deletes the new key instead. Keys charm-bak made are rotated at 90 days on their own; a busy or offline host is tried again within the hour (the run is `cancelled`).
+- `aws_adopt` takes over keys charm-bak didn't make, all with one sign-in: the key's user must be `charm-bak-<host>`; it moves to `/charm-bak/` with the boundary and the folder-only policy, this Mac's copy becomes the credentials item, and the key is recorded with its real creation date so it's rotated from then on.
 
 ## Not done
 
