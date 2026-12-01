@@ -104,7 +104,7 @@ Three parts, deliberately separate:
 
 Secrets stay on the host that uses them: in the Keychain on a Mac, in files only root (Linux) or SYSTEM and Administrators (Windows) can read on a remote. They are handed to restic through its environment for that one process and never appear on a command line or in a log.
 
-`docs/design.md` covers the design, `docs/protocol.md` the socket protocol, and `AGENTS.md` the running record of decisions.
+More detail: [the design](docs/design.md), [the protocol](docs/protocol.md) the TUI, the menu bar app and paired daemons speak, and [AGENTS.md](AGENTS.md), the running record of decisions.
 
 ## Install
 
