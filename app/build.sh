@@ -15,10 +15,20 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 BUNDLE_ID="${BUNDLE_ID:-io.github.alokdhir.charm-bak}"
-SIGN_ID="${SIGN_ID:-Apple Development}"
+# Developer ID when there is one: releases are signed with it, so a local
+# build and a release are the same app to macOS and share one Full Disk
+# Access grant (Alok, 2026-12-01: switching between Apple Development and
+# Developer ID copies lost the grant each way). Else Apple Development.
+if [ -z "${SIGN_ID:-}" ]; then
+    if security find-identity -v -p codesigning | grep -q '"Developer ID Application'; then
+        SIGN_ID="Developer ID Application"
+    else
+        SIGN_ID="Apple Development"
+    fi
+fi
 DEST="${DEST:-$HOME/Applications/charm-bak.app}"
 BUILD="$(date +%Y%m%d.%H%M%S)"
-VERSION="0.8.1"
+VERSION="0.8.2"
 
 RELEASE="${RELEASE:-}"
 if [ -n "$RELEASE" ]; then

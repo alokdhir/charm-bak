@@ -196,9 +196,12 @@ final class Updater {
     /// Downloads the zip, unpacks it and checks the app inside: intact,
     /// signed with a Developer ID by this app's team, notarized, and the
     /// version it claims. Returns the unpacked app.
+    /// Where an update is downloaded and unpacked; removed once it's installed.
+    nonisolated static let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appending(path: "io.github.alokdhir.charm-bak/update")
+
     nonisolated static func fetchAndVerify(_ url: URL, version: String) async throws -> URL {
-        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appending(path: "io.github.alokdhir.charm-bak/update")
+        let dir = cacheDir
         try? FileManager.default.removeItem(at: dir)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let (tmp, resp) = try await URLSession.shared.download(from: url)
@@ -348,13 +351,13 @@ final class Updater {
         let script = """
             while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
             mv "$2" "$4" || exit 1
-            if ! mv "$3" "$2"; then mv "$4" "$2"; fi
+            if mv "$3" "$2"; then rm -rf "$6"; else mv "$4" "$2"; fi
             [ "$5" = 1 ] && open "$2"
             exit 0
             """
         let p = Process()
         p.executableURL = URL(filePath: "/bin/sh")
-        p.arguments = ["-c", script, "charm-bak-update", String(getpid()), target.path, staged.path, trash.path, reopen ? "1" : "0"]
+        p.arguments = ["-c", script, "charm-bak-update", String(getpid()), target.path, staged.path, trash.path, reopen ? "1" : "0", Self.cacheDir.path]
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice

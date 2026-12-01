@@ -541,10 +541,16 @@ func (a *App) renderHero() string {
 	}
 	body := fitRow(render(g.rows[0]), "", inner) + "\n" + fitRow(render(g.rows[1]), "", inner)
 	box := styles.PopupBorderStyle().Width(a.width).Render(body)
-	// The app's name sits in the box's top edge, at its left.
 	edge := lipgloss.NewStyle().Foreground(styles.Selected).Background(styles.Background)
+	// The app's name sits in the box's top edge at its left, and its
+	// version at its right, as far in.
 	name := " " + styles.GradientBlockLabel("charm-bak", true) + " "
-	top := edge.Render("╭─") + name + edge.Render(strings.Repeat("─", max(a.width-3-lipgloss.Width(name), 0))+"╮")
+	ver := ""
+	if v, ok := a.repo.(versioned); ok && v.ClientVersion() != "" {
+		ver = " " + styles.MutedStyle().Render(v.ClientVersion()) + " "
+	}
+	fill := max(a.width-4-lipgloss.Width(name)-lipgloss.Width(ver), 0)
+	top := edge.Render("╭─") + name + edge.Render(strings.Repeat("─", fill)) + ver + edge.Render("─╮")
 	// Its bottom edge says how to get in (and out), at its right.
 	verb := "edit"
 	if a.area == areaHero {
