@@ -16,7 +16,7 @@ How charm-bak is put together. Why each piece is the way it is: `docs/notes.md` 
 ```
 
 - **`charm-bak-daemon`** (Go) owns everything on its host: sources, schedules, retention, run history, pins and notes, the repository and its credentials, the job queue, and every restic call. The same code runs on the Mac and on every remote.
-- **`charm-bak.app`** (Swift) is a thin shell: the menu bar icon, notifications and the login item. It carries the daemon inside its bundle and starts it as a child, so the daemon inherits the app's Full Disk Access.
+- **`charm-bak.app`** (Swift) is a thin shell: the menu bar icon, notifications, app updates (release builds check GitHub's latest release and install it only after asking, and only if it's signed by the same Developer ID team and notarized) and the login item. It carries the daemon inside its bundle and starts it as a child, so the daemon inherits the app's Full Disk Access.
 - **The TUI** (Go, Bubble Tea) is a client of the Mac's daemon. It holds no credentials and never runs restic.
 - **Remotes** are the same daemon on another host (Linux, a Mac or Windows). Each backs up on its own schedule with its own credentials, whether the Mac is on or not.
 

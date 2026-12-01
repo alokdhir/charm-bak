@@ -99,7 +99,7 @@ charm-bak uses most of this today. Mounting isn't wired up yet; until it is, `re
 Three parts, deliberately separate:
 
 - **`charm-bak-daemon`** (Go) owns everything on its host: sources, schedule, retention, history, the repository and its credentials, and every restic call. The same code runs on the Mac and on remotes.
-- **`charm-bak.app`** (Swift, thin) is the menu bar icon (its line says how many hosts are online), notifications and login item. It carries the daemon inside its bundle and starts it as a child, so the daemon inherits the app's Full Disk Access.
+- **`charm-bak.app`** (Swift, thin) is the menu bar icon (its line says how many hosts are online), notifications, updates (see below) and the login item. It carries the daemon inside its bundle and starts it as a child, so the daemon inherits the app's Full Disk Access.
 - **The TUI** (Go, [Bubble Tea](https://github.com/charmbracelet/bubbletea)) is a pure client. It holds no credentials and never touches the repository; it talks to the daemon over a Unix socket.
 
 Secrets stay on the host that uses them: in the Keychain on a Mac, in files only root (Linux) or SYSTEM and Administrators (Windows) can read on a remote. They are handed to restic through its environment for that one process and never appear on a command line or in a log.
@@ -136,7 +136,7 @@ One thing to settle: if your own scripts keep running `restic forget`, their rul
 
 ### Building from source
 
-Requirements: macOS 14 or later, Go 1.26 and Xcode's command line tools, and a code-signing identity (a free Apple Development certificate is enough).
+Requirements: macOS 14 or later, Go 1.26 and Xcode's command line tools, and a code-signing identity (a free Apple Development certificate is enough; a Developer ID is used when you have one).
 
 ```sh
 git clone https://github.com/alokdhir/charm-bak.git
@@ -145,7 +145,7 @@ app/build.sh
 open ~/Applications/charm-bak.app
 ```
 
-`app/build.sh` builds the app, the daemon and the TUI, signs them, installs `~/Applications/charm-bak.app`, and links `charm-bak` onto your PATH if `/usr/local/bin` is writable. Set `SIGN_ID` to choose the identity. Keep the same identity across builds: macOS ties Full Disk Access to it. `scripts/release.sh` makes a release: universal, signed with a Developer ID, notarized and zipped.
+`app/build.sh` builds the app, the daemon and the TUI, signs them, installs `~/Applications/charm-bak.app`, and links `charm-bak` onto your PATH if `/usr/local/bin` is writable. It signs with your Developer ID Application identity if the Keychain has one, else Apple Development; set `SIGN_ID` to choose another. Keep the same identity across builds: macOS ties Full Disk Access to it, so a build signed with the Developer ID that signed a release keeps that release's grant, and switching identities means granting it again. `scripts/release.sh` makes a release: universal, signed with a Developer ID, notarized and zipped.
 
 To try the interface without setting anything up, `go run . --fake` runs the TUI on fixture data.
 
