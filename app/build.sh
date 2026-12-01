@@ -28,7 +28,7 @@ if [ -z "${SIGN_ID:-}" ]; then
 fi
 DEST="${DEST:-$HOME/Applications/charm-bak.app}"
 BUILD="$(date +%Y%m%d.%H%M%S)"
-VERSION="0.8.2"
+VERSION="0.8.3"
 
 RELEASE="${RELEASE:-}"
 if [ -n "$RELEASE" ]; then

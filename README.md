@@ -4,7 +4,7 @@ Backups for a Mac and the Linux, Mac and Windows hosts around it, to storage you
 
 charm-bak is a menu bar app, a background daemon and a [Charm](https://charm.sh)-style TUI wrapped around [restic](https://restic.net). restic does the hard part: encrypted, deduplicated, compressed snapshots in S3, Backblaze B2, a drive, or anything else it supports. charm-bak does everything around it: scheduling, retention, credentials, a browser for your history, restore, diff, and running the same thing on other hosts without SSH.
 
-> Status: 0.8.2. It backs up the author's Mac and home server every hour, and has been paired with a second Mac and a Windows 11 host as remotes. What's still missing is listed under [Not there yet](#not-there-yet).
+> Status: 0.8.3. It backs up the author's Mac and home server every hour, and has been paired with a second Mac and a Windows 11 host as remotes. What's still missing is listed under [Not there yet](#not-there-yet).
 
 ![charm-bak's TUI: a source's snapshots, each with how much it added, then the files in one snapshot and a preview of the selected file](docs/screenshot.png)
 
@@ -126,7 +126,7 @@ ln -s /Applications/charm-bak.app/Contents/MacOS/charm-bak-tui /usr/local/bin/ch
 
 ### Updates
 
-The menu bar app checks for a new release once a day, and **Check for Updates…** in its menu checks now. When there is one, the menu shows **Update to <version>…** and a notification says so once. Update downloads it, checks it's signed with charm-bak's Developer ID and notarized by Apple, and then asks when to restart: now, when the running backup finishes, or later, in which case it goes in the next time charm-bak quits. The old version goes to the Trash. Remotes follow by themselves the next time the Mac's daemon connects to them, and a TUI that's open offers to restart itself in its window. Builds from source don't check by themselves; Check for Updates says what's out, and they update with `git pull` and `app/build.sh`.
+The menu bar app checks for a new release once a day, and **Check for Updates…** in its menu checks now. When there is one, the menu shows **Update to <version>…** and a notification says so once. Update first asks, showing what's new; nothing is downloaded until you say yes. Then it downloads the release, checks it's signed with charm-bak's Developer ID and notarized by Apple, and restarts charm-bak on the new version. If a backup is running, it asks first whether to wait for it to finish, restart now, or leave it for later, in which case the update goes in the next time charm-bak quits. The old version goes to the Trash. Remotes follow by themselves the next time the Mac's daemon connects to them, and a TUI that's open offers to restart itself in its window. Builds from source don't check by themselves; Check for Updates says what's out, and they update with `git pull` and `app/build.sh`.
 
 ### Already using restic?
 

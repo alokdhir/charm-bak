@@ -5,9 +5,10 @@ import Security
 
 /// Checks GitHub for a newer release and installs it when asked: the menu
 /// shows "Update to 0.9.0…" and a notification says so once per version.
-/// Update downloads the release, checks its signature (Developer ID, this
-/// app's team, notarized), then asks to restart; a running backup can
-/// finish first. The swap is done by a small shell script that waits for
+/// Update asks first (what's new, Update or Later); only then does it
+/// download the release and check its signature (Developer ID, this app's
+/// team, notarized), and restart, at once when nothing is running, else
+/// after asking whether the running job should finish first. The swap is done by a small shell script that waits for
 /// this app to exit, moves the old bundle to the Trash, moves the new one
 /// in and opens it. Only release builds check (Info.plist CharmBakRelease):
 /// a build from source never offers to replace itself.
@@ -166,16 +167,33 @@ final class Updater {
 
     // MARK: Updating
 
-    /// The menu's and the notification's Update: download, verify, ask.
+    /// The menu's, the notification's and Check for Updates' Update: asks
+    /// before anything is downloaded, then downloads, verifies and restarts.
     func update() {
         switch phase {
-        case .available(let v), .failed(let v, _):
+        case .available(let v):
+            guard confirm(v) else { return }
             Task { await download(v) }
+        case .failed(let v, _):
+            Task { await download(v) } // Try again: already said yes
         case .ready(let v):
-            prompt(v)
+            finish(v)
         default:
             break
         }
+    }
+
+    /// "charm-bak X is available": Update or Later. Nothing is downloaded
+    /// before Update.
+    private func confirm(_ version: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "charm-bak \(version) is available"
+        alert.informativeText = (notes.isEmpty ? "" : notes + "\n\n")
+            + "You have \(Self.currentVersion). Updating downloads it and restarts charm-bak."
+        alert.addButton(withTitle: "Update")
+        alert.addButton(withTitle: "Later")
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func download(_ version: String) async {
@@ -185,7 +203,7 @@ final class Updater {
             let app = try await Task.detached { try await Self.fetchAndVerify(zipURL, version: version) }.value
             staged = app
             phase = .ready(version)
-            prompt(version)
+            finish(version)
         } catch {
             phase = .failed(version, reason: (error as? UpdateError)?.message ?? error.localizedDescription)
         }
@@ -276,31 +294,22 @@ final class Updater {
     /// or nil when nothing is. Set by AppModel from the daemon's status.
     var busy: String?
 
-    /// Asks to restart: now, after the running job, or later (when the
-    /// app quits).
-    func prompt(_ version: String) {
+    /// Downloaded and verified, and Update already said yes: restarts at
+    /// once when nothing is running; otherwise asks whether the job should
+    /// finish first (or Later: installed when the app quits).
+    private func finish(_ version: String) {
+        guard let busy else { return restart() }
         let alert = NSAlert()
         alert.messageText = "charm-bak \(version) is ready"
-        var text = notes.isEmpty ? "" : notes + "\n\n"
-        if let busy {
-            text += busy
-            alert.addButton(withTitle: "Restart When It Finishes")
-            alert.addButton(withTitle: "Restart Now")
-        } else {
-            text += "charm-bak restarts to finish updating. Backups carry on afterwards."
-            alert.addButton(withTitle: "Restart Now")
-        }
+        alert.informativeText = busy
+        alert.addButton(withTitle: "Restart When It Finishes")
+        alert.addButton(withTitle: "Restart Now")
         alert.addButton(withTitle: "Later")
-        alert.informativeText = text
         NSApp.activate()
-        let answer = alert.runModal()
-        switch (busy != nil, answer) {
-        case (true, .alertFirstButtonReturn):
-            restartWhenIdle = true
-        case (true, .alertSecondButtonReturn), (false, .alertFirstButtonReturn):
-            restart()
-        default:
-            break // Later: installed when the app quits
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: restartWhenIdle = true
+        case .alertSecondButtonReturn: restart()
+        default: break
         }
     }
 
