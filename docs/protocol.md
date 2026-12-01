@@ -1,12 +1,12 @@
 # charm-bak socket protocol, v1
 
-The TUI (client) talks to the menu bar app over a Unix socket. This file is the contract; `internal/protocol` (Go) and the app's `Protocol.swift` implement it, and `testdata/protocol/*.json` holds one worked example per method and event that both sides' tests decode.
+The TUI and the menu bar app (clients) talk to `charm-bak-daemon` over a Unix socket, and paired daemons speak the same protocol to each other over TLS. This file is the contract; `internal/protocol` (Go) and the menu bar app's `Protocol.swift` implement it, and `testdata/protocol/*.json` holds one worked example per method and event that both sides' tests decode.
 
 ## Transport
 
 - Socket: `~/Library/Application Support/charm-bak/app.sock` on the Mac (a root daemon elsewhere: `/run/charm-bak/daemon.sock`), mode 0600. File permissions are the authentication. Between paired daemons the same protocol runs over TLS 1.3 with pinned keys (see Remotes).
-- One JSON object per line (UTF-8, `\n`-terminated), both directions. A line is at most 16 MiB; the app closes a connection that sends a longer one.
-- The app serves many connections at once. A client should use one connection for requests and one for its event subscription. Requests on one connection may be answered out of order; match replies by `id`.
+- One JSON object per line (UTF-8, `\n`-terminated), both directions. A line is at most 16 MiB; the daemon closes a connection that sends a longer one.
+- The daemon serves many connections at once. A client should use one connection for requests and one for its event subscription. Requests on one connection may be answered out of order; match replies by `id`.
 
 ## Envelopes
 
@@ -37,12 +37,12 @@ The TUI (client) talks to the menu bar app over a Unix socket. This file is the 
 |---|---|---|
 | `bad_request` | malformed line or params | |
 | `unknown_method` | | |
-| `unsupported_protocol` | `hello` asked for a version the app doesn't speak | `{"protocol": 1}`, the version it does speak |
+| `unsupported_protocol` | `hello` asked for a version the daemon doesn't speak | `{"protocol": 1}`, the version it does speak |
 | `not_found` | source, snapshot, path or job doesn't exist | |
 | `busy` | the repository is locked by a job that blocks this request (prune locks out every read) | `{"job": Job}` |
 | `restic_failed` | restic exited non-zero | `{"exit": 11, "stderr": "last lines"}` |
 | `not_configured` | no repository set up yet | |
-| `internal` | a bug in the app | |
+| `internal` | a bug in the daemon | |
 
 `message` is a human-readable sentence the TUI may show as is.
 
@@ -75,8 +75,8 @@ The TUI (client) talks to the menu bar app over a Unix socket. This file is the 
   "paths": ["/Users/alok/src"], "hostname": "studio.local", "tags": ["src:3f9a"],
   "files": 1832, "bytes": 41234567, "bytes_added": 1203,   // from restic's summary; 0 if absent
   "kept_by": ["last snapshot", "daily snapshot"],          // restic forget's matches; [] = next forget removes it
-  "pinned": false,                   // stored in the app (restic's tag command would change the snapshot's ID); retention never removes a pinned snapshot
-  "note": ""                         // stored in the app, not in the repository
+  "pinned": false,                   // stored by the daemon (restic's tag command would change the snapshot's ID); retention never removes a pinned snapshot
+  "note": ""                         // stored by the daemon, not in the repository
 }
 ```
 
@@ -92,7 +92,7 @@ The TUI (client) talks to the menu bar app over a Unix socket. This file is the 
 ```
 `kind`: `backup`, `forget`, `prune`, `check`, `restore`, `rewrite` (removing something from past snapshots), `state` (the daemon backing up its own database, daily). `source` is null for repository-wide jobs.
 
-**Run**: a finished job, from the app's history.
+**Run**: a finished job, from the daemon's history.
 ```json
 {"job": "j-42", "kind": "backup", "source": "3f9a", "started": "…", "ended": "…",
  "status": "ok", "files_new": 3, "files_changed": 12, "bytes_added": 52311,
@@ -164,12 +164,12 @@ Notes:
 - **`repository`** is for a host's header (its hero and info) and its Edit popup's defaults: `{location, password_from, aws_from, stored_bytes, logical_bytes, last_prune, last_check, next_maintenance}`. Credentials are described by where they come from ("Keychain charm-bak-repo / studio"), never sent; a password command that isn't the usual Keychain lookup isn't shown at all, since it could contain the password. `defaults` is `{schedule, retention, excludes}` (a retention count of `-1` means unlimited, restic's `unlimited`), `schedule` null for manual; `excludes` are patterns every source skips before its own (none built in).
 - **`defaults_set`** changes what sources inherit; a schedule with `every` 0 means manual; `excludes: []` clears the default skips (absent leaves them). Every source gets a `source_changed` event, since the ones that inherit now show (and run on) the new values.
 
-- **`hello`** should be the first request on a request connection; the daemon doesn't enforce it, and a connection that only subscribes may skip it (events carry no version-dependent replies). If `protocol` isn't one the app speaks, the reply is `unsupported_protocol` and the TUI tells the user which side to update. `build` is the SHA-256 (hex) of the daemon's own executable, `os`/`arch` Go's GOOS/GOARCH: a controller compares them with the daemon it carries for that platform. `bundle: true` is a Mac remote running from its app bundle; its `build` then also covers the bundle's `Info.plist` and `_CodeSignature/CodeResources`.
+- **`hello`** should be the first request on a request connection; the daemon doesn't enforce it, and a connection that only subscribes may skip it (events carry no version-dependent replies). If `protocol` isn't one the daemon speaks, the reply is `unsupported_protocol` and the TUI tells the user which side to update. `build` is the SHA-256 (hex) of the daemon's own executable, `os`/`arch` Go's GOOS/GOARCH: a controller compares them with the daemon it carries for that platform. `bundle: true` is a Mac remote running from its app bundle; its `build` then also covers the bundle's `Info.plist` and `_CodeSignature/CodeResources`.
 - **`self_update`** keeps remotes on the controller's daemon. Whenever the controller (re)connects to a remote and the remote's `build` differs from the controller's `Contents/Resources/linux-<arch>/charm-bak-daemon`, it sends that file in order, at most 1 MiB of `data` (base64) per call, `offset` 0 first. The remote stages it beside its executable, and on the piece that reaches `size` checks the SHA-256, renames it over its executable and restarts in place: a clean shutdown, then exec of the new file with the same arguments (same process, so a service manager sees nothing; if exec fails it exits 75 and `Restart=on-failure` starts it). `busy` while a job runs (the next reconnect tries again); out-of-order pieces or a hash mismatch give `bad_request` and change nothing. A remote whose hello says `bundle` gets the whole `darwin-<arch>/charm-bak.app` as a tar.gz instead (`bundle: true` on every piece): it unpacks it beside its own bundle (folders and regular files inside the bundle only), checks for `Contents/MacOS/<its executable>`, swaps the two and restarts, so the bundle's icon, Info.plist and signature seal follow the app. A Mac remote whose hello doesn't say `bundle` isn't sent an update (a new executable in its bundle would fail launchd's signature check at exec); it's reinstalled with Add Remote. Each build is sent to a remote at most once per controller run in each form. The Mac's daemon refuses (`bad_request`): it ships inside the signed app.
 - **`status`**: `repository` is `{location, stored_bytes, logical_bytes}` or null before setup; `state` is `idle`, `running`, `pruning` or `paused`; `job` is the running Job or null.
 - **`ls`** returns one directory's direct children (restic's `ls` without `--recursive`), sorted with directories first and then by name. Default `limit` 1000; `next_offset` is null on the last page. `snapshot: "live"` lists the disk as it is now (absolute path, no repository needed; entries that vanish mid-listing are skipped): the add-source picker browses a remote's disk this way.
 - **`changes`** is what `snapshot` has that `base`, an earlier snapshot of the same source, doesn't: every path added, removed or changed between them through the whole tree (`change`: `added`, `removed`, `changed`, or `touched` for a file with the same contents and different details such as its timestamp, which is why a backup can store new folder records with no contents changed; touched folders aren't listed; a folder's path ends in `/`), in path order, at most 5000 of them; the counts are of all. It reads only the repository, so for a remote the controller answers it itself, like `ls`. Answers are kept in the daemon's cache database: two snapshots never change.
-- **`dump`**: `data` is base64 of at most `max` bytes (the app caps `max` at 1 MiB, and uses that when `max` is absent or 0); `size` is the file's full size; `binary` is the app's guess from the first bytes, and when true `data` is empty. `snapshot: "live"` reads the file as it is on disk now (a regular file, absolute path; `not_found` if it's gone), so the TUI can diff a snapshot's copy against it without disk access of its own.
+- **`dump`**: `data` is base64 of at most `max` bytes (the daemon caps `max` at 1 MiB, and uses that when `max` is absent or 0); `size` is the file's full size; `binary` is the daemon's guess from the first bytes, and when true `data` is empty. `snapshot: "live"` reads the file as it is on disk now (a regular file, absolute path; `not_found` if it's gone), so the TUI can diff a snapshot's copy against it without disk access of its own.
 - **`diff`** compares one snapshot directory with the same path on disk: `change` is `added` (on disk, not in the snapshot), `removed` (in the snapshot, not on disk), `changed` (size or mtime differs) or `same`.
 - **`restore`**: `paths` are absolute paths in the snapshot (empty: the whole snapshot). `target` is `"original"` or an absolute directory; each path lands there under its own name, keeping its place below the deepest folder the paths share (`/a/b/f.txt` to `/tmp/x` makes `/tmp/x/f.txt`), so `"original"` puts things back where they were. restic creates the target if it's missing. `overwrite` is `never`, `if_newer` or `always` (restic's `--overwrite`; `always` still skips files whose contents already match).
 - **`source_set`** changes only the fields it carries. `schedule: {"every": 0}` makes the source manual-only. `excludes: []` clears the excludes (absent leaves them). `inherit: ["schedule", "retention"]` resets those fields to the defaults.
@@ -192,7 +192,7 @@ Notes:
 
 ## Connections and jobs
 
-- Jobs belong to the app. A client disconnecting, the TUI quitting, or the TUI crashing never cancels a backup or a restore; only `cancel` does. On reconnect, `status` and `history` show what happened meanwhile.
+- Jobs belong to the daemon. A client disconnecting, the TUI quitting, or the TUI crashing never cancels a backup or a restore; only `cancel` does. On reconnect, `status` and `history` show what happened meanwhile.
 - `cancel` stops restic with SIGINT, which lets restic remove its lock and keep what it already finished; the run ends with status `cancelled`.
 
 ## Versions
