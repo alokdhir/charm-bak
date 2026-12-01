@@ -139,6 +139,10 @@ type App struct {
 	// eventsLost: the event stream dropped, so whatever it would have
 	// said is unknown until everything is read again.
 	eventsLost bool
+	// updateAsked is the daemon version the restart question was asked
+	// for (updated.go); restart: the TUI quit to start again (main.go).
+	updateAsked string
+	restart     bool
 	// waiting: popups asked for by a daemon's answer while another popup
 	// was open (modal.go's ask); each opens when the one before closes.
 	waiting []modal
@@ -441,6 +445,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.repoStatus, a.err = msg.st, msg.err
 		if msg.err == nil {
 			a.statusKnown = true
+			a.offerRestart()
 			offer := a.offerSetup()
 			a.job = msg.st.Job
 			if a.job == nil {

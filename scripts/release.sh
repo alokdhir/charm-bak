@@ -61,10 +61,16 @@ shasum -a 256 "$ZIP" > "$ZIP.sha256"
 echo "ready: dist/$ZIP ($(du -h "$ZIP" | cut -f1)), dist/$ZIP.sha256"
 
 if [ -n "$PUBLISH" ]; then
+    # The first paragraph says what's new: the version commit's summary
+    # ("Version 0.8.0: filter a column with /, ..."). The menu bar app's
+    # update prompt shows it.
+    NEWS="$(git log -1 --format=%s --grep="^Version $VERSION:" | sed "s/^Version $VERSION: *//")"
     gh release create "v$VERSION" "$ZIP" "$ZIP.sha256" \
         --target "$(git rev-parse HEAD)" \
         --title "charm-bak $VERSION" \
-        --notes "Download charm-bak-$VERSION.zip, unzip it, move charm-bak.app to Applications and open it. It's signed with a Developer ID and notarized by Apple; it runs on Apple silicon and Intel Macs with macOS 14 or later. The checksum is in charm-bak-$VERSION.zip.sha256.
+        --notes "${NEWS:+New: $NEWS.
+
+}Download charm-bak-$VERSION.zip, unzip it, move charm-bak.app to Applications and open it. It's signed with a Developer ID and notarized by Apple; it runs on Apple silicon and Intel Macs with macOS 14 or later. The checksum is in charm-bak-$VERSION.zip.sha256.
 
 charm-bak uses the restic you have installed (Homebrew's, for instance) if it's 0.18 or later, and otherwise downloads restic's own release for itself, checked against restic's signature."
 fi

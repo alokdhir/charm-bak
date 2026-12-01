@@ -18,7 +18,7 @@ BUNDLE_ID="${BUNDLE_ID:-io.github.alokdhir.charm-bak}"
 SIGN_ID="${SIGN_ID:-Apple Development}"
 DEST="${DEST:-$HOME/Applications/charm-bak.app}"
 BUILD="$(date +%Y%m%d.%H%M%S)"
-VERSION="0.8.0"
+VERSION="0.8.1"
 
 RELEASE="${RELEASE:-}"
 if [ -n "$RELEASE" ]; then
@@ -116,6 +116,8 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$BUILD</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Alok K. Dhir. MIT licence.</string>
+  <key>CharmBakRelease</key><$( [ -n "$RELEASE" ] && echo true || echo false )/>
 </dict>
 </plist>
 PLIST

@@ -22,6 +22,12 @@ struct CharmBakApp: App {
                 exit(1)
             }
         }
+        // `charm-bak.app/Contents/MacOS/charm-bak --update-test` downloads
+        // the latest release and checks it as Update would, prints the
+        // outcome and exits; it never installs.
+        if CommandLine.arguments.contains("--update-test") {
+            exit(Updater.selfTest())
+        }
         // `open -a charm-bak --args --probe` runs the Full Disk Access probe
         // at launch, so it can be scripted; results go to probe.log.
         if CommandLine.arguments.contains("--probe") {
@@ -47,6 +53,8 @@ struct CharmBakApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         DaemonSupervisor.shared.stop()
+        // An update downloaded and left for later goes in now.
+        MainActor.assumeIsolated { Updater.shared.installOnQuit() }
     }
 }
 
@@ -69,6 +77,9 @@ final class AppModel {
         /// Paired hosts, this Mac included, and how many are answering.
         var hosts = 0
         var online = 0
+        /// What's running on this Mac and what restarting would do to it,
+        /// for the update prompt; nil when nothing is.
+        var busy: String?
     }
 
     var summary = Summary()
@@ -100,6 +111,7 @@ final class AppModel {
         // The build runs this binary with --render-icon; that's not the app.
         if CommandLine.arguments.contains("--render-icon") { return }
         Notifier.shared.start()
+        Updater.shared.start()
         Task.detached {
             DaemonSupervisor.shared.ensureRunning()
             await self.requestRefresh()
@@ -129,6 +141,8 @@ final class AppModel {
                 refreshAgain = false
                 let s = await Task.detached { Self.fetch() }.value
                 summary = s
+                Updater.shared.busy = s.busy
+                Updater.shared.jobsChanged()
                 daemonProblem = DaemonSupervisor.shared.problem
                 if s.reachable {
                     unreachableSince = nil
@@ -156,7 +170,11 @@ final class AppModel {
         s.state = status.state
         s.paused = status.paused
         s.configured = status.repository != nil
-        if let sources = try? DaemonClient.call("sources", as: SourcesResult.self).sources {
+        let sources = try? DaemonClient.call("sources", as: SourcesResult.self).sources
+        if let job = status.job {
+            s.busy = describe(job, name: sources?.first { $0.id == job.source }?.name)
+        }
+        if let sources {
             s.sources = sources.count
             s.failing = sources.filter { $0.health == "failed" }.count
             s.skipped = sources.filter { $0.health == "skipped" }.count
@@ -167,6 +185,24 @@ final class AppModel {
             s.online = hosts.filter { $0.local || $0.state == "ok" }.count
         }
         return s
+    }
+
+    /// A running job, and what restarting for an update would do to it.
+    nonisolated static func describe(_ job: Job, name: String?) -> String {
+        switch job.kind {
+        case "backup":
+            return "A backup of \(name ?? "a source") is running. Restarting now stops it; it runs again as soon as charm-bak is back."
+        case "restore":
+            return "A restore is running. Restarting now stops it, and it doesn't resume."
+        case "prune":
+            return "The repository's cleanup is running. Restarting now stops it; it's tried again within the hour."
+        case "check":
+            return "The repository check is running. Restarting now stops it; it's tried again later."
+        case "rewrite":
+            return "Removing files from past snapshots is running. Restarting now stops it, and it doesn't resume."
+        default:
+            return "A \(job.kind) job is running. Restarting now stops it."
+        }
     }
 
     /// Follows the daemon's events; when the connection drops, makes sure
@@ -245,7 +281,6 @@ struct AppMenu: View {
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
-        Text("charm-bak \(AppInfo.version)")
         Label {
             Text(model.status.line)
         } icon: {
@@ -273,8 +308,38 @@ struct AppMenu: View {
                 }
             }
         Divider()
+        UpdateMenu(updater: Updater.shared)
+        Button("About charm-bak") { AppInfo.showAbout() }
+        Divider()
         Button("Quit charm-bak") { model.quit() }
             .keyboardShortcut("q")
+    }
+}
+
+/// The update's line in the menu, when there's one.
+struct UpdateMenu: View {
+    let updater: Updater
+
+    var body: some View {
+        switch updater.phase {
+        case .idle:
+            Button(updater.checking ? "Checking for updates…" : "Check for Updates…") { updater.checkNow() }
+                .disabled(updater.checking)
+        case .available(let v):
+            Button("Update to \(v)…") { updater.update() }
+        case .downloading(let v):
+            Text("Downloading \(v)…")
+        case .ready(let v):
+            if updater.restartWhenIdle {
+                Text("\(v) installs when the running job finishes")
+                Button("Restart now to update") { updater.restart() }
+            } else {
+                Button("Restart to update to \(v)…") { updater.update() }
+            }
+        case .failed(let v, let reason):
+            Text("Update to \(v) failed: \(reason)")
+            Button("Try again") { updater.update() }
+        }
     }
 }
 
@@ -287,4 +352,24 @@ enum AppInfo {
     }
 
     static var supportDir: URL { ProtocolInfo.supportDir }
+
+    static let github = URL(string: "https://github.com/alokdhir/charm-bak")!
+
+    /// The standard About panel: the strata icon, name, version and build,
+    /// the copyright from Info.plist, and the project's GitHub page.
+    @MainActor
+    static func showAbout() {
+        let credits = NSMutableAttributedString(
+            string: "Backups to storage you own, with restic.\n",
+            attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                         .foregroundColor: NSColor.secondaryLabelColor])
+        credits.append(NSAttributedString(
+            string: "github.com/alokdhir/charm-bak",
+            attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .link: github]))
+        let centered = NSMutableParagraphStyle()
+        centered.alignment = .center
+        credits.addAttribute(.paragraphStyle, value: centered, range: NSRange(location: 0, length: credits.length))
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
 }

@@ -124,6 +124,9 @@ func (c *transport) AppVersion() string {
 	return c.app
 }
 
+// ClientVersion is the version this side says in hello.
+func (c *transport) ClientVersion() string { return c.version }
+
 // Hello is the other side's hello reply on the current connection: its
 // version, build hash and platform.
 func (c *transport) Hello() protocol.HelloResult {

@@ -28,6 +28,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
     /// to check the permission and how it looks.
     func start() {
         center.delegate = self
+        let update = UNNotificationAction(identifier: "update", title: "Update", options: [])
+        center.setNotificationCategories([UNNotificationCategory(identifier: "update", actions: [update], intentIdentifiers: [])])
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             if granted, CommandLine.arguments.contains("--notify-test") {
                 self.post(id: "failed-test", title: "Backup of example failed (test)",
@@ -129,6 +131,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
         }
     }
 
+    /// A new release: Update (the button, or a click anywhere on it) does
+    /// what the menu's Update does.
+    func postUpdate(version: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "charm-bak \(version) is available"
+        content.body = "Update downloads it and checks it's charm-bak's; you choose when it restarts."
+        content.categoryIdentifier = "update"
+        content.userInfo = ["update": version]
+        center.add(UNNotificationRequest(identifier: "update-\(version)", content: content, trigger: nil))
+    }
+
     private func post(id: String, title: String, body: String, notice: Notice? = nil) {
         let content = UNMutableNotificationContent()
         content.title = title
@@ -152,6 +165,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
         // The daemon holds the notification until a TUI takes it: the one
         // running hears of it at once, a new one asks when it starts.
         let info = response.notification.request.content.userInfo
+        if info["update"] != nil {
+            if response.actionIdentifier != UNNotificationDismissActionIdentifier {
+                Task { @MainActor in Updater.shared.update() }
+            }
+            completionHandler()
+            return
+        }
         if let host = info["host"] as? String, let job = info["job"] as? String {
             let notice = Notice(host: host, job: job)
             DispatchQueue.global(qos: .userInitiated).async {

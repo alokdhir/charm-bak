@@ -4,7 +4,7 @@ Backups for a Mac and the Linux, Mac and Windows hosts around it, to storage you
 
 charm-bak is a menu bar app, a background daemon and a [Charm](https://charm.sh)-style TUI wrapped around [restic](https://restic.net). restic does the hard part: encrypted, deduplicated, compressed snapshots in S3, Backblaze B2, a drive, or anything else it supports. charm-bak does everything around it: scheduling, retention, credentials, a browser for your history, restore, diff, and running the same thing on other hosts without SSH.
 
-> Status: 0.8.0. It backs up the author's Mac and home server every hour, and has been paired with a second Mac and a Windows 11 host as remotes. What's still missing is listed under [Not there yet](#not-there-yet).
+> Status: 0.8.1. It backs up the author's Mac and home server every hour, and has been paired with a second Mac and a Windows 11 host as remotes. What's still missing is listed under [Not there yet](#not-there-yet).
 
 ![charm-bak's TUI: a source's snapshots, each with how much it added, then the files in one snapshot and a preview of the selected file](docs/screenshot.png)
 
@@ -124,6 +124,10 @@ To run the TUI as `charm-bak` from any terminal, link it onto your PATH:
 ln -s /Applications/charm-bak.app/Contents/MacOS/charm-bak-tui /usr/local/bin/charm-bak
 ```
 
+### Updates
+
+The menu bar app checks for a new release once a day, and **Check for Updates…** in its menu checks now. When there is one, the menu shows **Update to <version>…** and a notification says so once. Update downloads it, checks it's signed with charm-bak's Developer ID and notarized by Apple, and then asks when to restart: now, when the running backup finishes, or later, in which case it goes in the next time charm-bak quits. The old version goes to the Trash. Remotes follow by themselves the next time the Mac's daemon connects to them, and a TUI that's open offers to restart itself in its window. Builds from source don't check by themselves; Check for Updates says what's out, and they update with `git pull` and `app/build.sh`.
+
 ### Already using restic?
 
 Point setup at your existing repository: it finds the repository there and asks for its password instead of making a new one. Every snapshot in it shows up, under "untagged" for the ones charm-bak didn't make, ready to browse, compare and restore. Add sources with the picker and charm-bak takes over from there.
@@ -220,6 +224,7 @@ The Mac finds a remote at the address it had when paired. If that changes, `e` o
 - **Secrets stay where they're used.** Repository passwords and storage keys live in the Mac's Keychain, and on a remote in files only root (Linux, macOS) or SYSTEM and Administrators (Windows) can read. They reach restic through that one process's environment, never a command line or a log. The TUI holds none: it talks to the daemon over a Unix socket only your user can open.
 - **Remotes are paired, not trusted by network.** Each daemon makes its own key (ECDSA P-256) the first time it starts; none ship with the app. The command you paste carries a one-time code (80 random bits, ten minutes, one use) and the Mac's key fingerprint, which `curl` checks before running anything. From then on the Mac and each remote talk only TLS 1.3 between keys pinned at pairing: port 7457 gives a device that isn't paired nothing at all.
 - **AWS keys charm-bak made are rotated every 90 days**, and on demand. Each is limited to its host's own folder in the bucket, under a limit no key it makes can exceed.
+- **Updates of the app** are installed only after macOS confirms the download is signed by the same Developer ID team as the running app and notarized by Apple.
 - **Updates to remotes** travel over that pinned connection and are checked against their hash before a remote swaps them in.
 - **restic itself**, when charm-bak fetches it, is checked against the checksums restic signs with its release key.
 - **A remote can't reach into the Mac.** The Mac reads each remote's backups itself, at the location it set them up at, and nothing a repository holds (snapshot IDs, paths, names) can turn into an option for restic or an escape sequence in your terminal.

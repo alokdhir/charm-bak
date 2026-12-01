@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,7 +22,7 @@ import (
 )
 
 // version is the TUI's version, sent in hello.
-const version = "0.8.0"
+const version = "0.8.1"
 
 // appBundleID is the menu bar app (app/build.sh).
 const appBundleID = "io.github.alokdhir.charm-bak"
@@ -50,6 +51,21 @@ func main() {
 		fmt.Fprintln(os.Stderr, "charm-bak:", err)
 		os.Exit(1)
 	}
+	if root.Restart() {
+		restart()
+	}
+}
+
+// restart runs this program again in this process, after an update
+// replaced it: the path it was started by (the PATH link or the bundle)
+// now leads to the new binary.
+func restart() {
+	exe, err := os.Executable()
+	if err == nil {
+		err = syscall.Exec(exe, os.Args, os.Environ())
+	}
+	fmt.Fprintln(os.Stderr, "charm-bak: couldn't start again, run it by hand:", err)
+	os.Exit(1)
 }
 
 // printEnv passes through the bundled daemon's -env: the TUI holds no

@@ -28,6 +28,11 @@ type Root struct {
 // NewRoot runs app directly (tests, and --fake).
 func NewRoot(app *App) *Root { return &Root{app: app} }
 
+// Restart says the TUI quit to start itself again: charm-bak was updated
+// underneath it (updated.go). main.go then execs its own path, which is
+// the new binary.
+func (r *Root) Restart() bool { return r.app != nil && r.app.restart }
+
 func (r *Root) Init() tea.Cmd {
 	if r.app == nil {
 		return r.connector.dial()
