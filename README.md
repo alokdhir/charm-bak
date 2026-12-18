@@ -4,7 +4,7 @@ Backups for a Mac and the Linux, Mac and Windows hosts around it, to storage you
 
 charm-bak is a menu bar app, a background daemon and a [Charm](https://charm.sh)-style TUI wrapped around [restic](https://restic.net). restic does the hard part: encrypted, deduplicated, compressed snapshots in S3, Backblaze B2, a drive, or anything else it supports. charm-bak does everything around it: scheduling, retention, credentials, a browser for your history, restore, diff, and running the same thing on other hosts without SSH.
 
-> Status: 0.8.3. It backs up the author's Mac and home server every hour, and has been paired with a second Mac and a Windows 11 host as remotes. What's still missing is listed under [Not there yet](#not-there-yet).
+> Status: 0.8.3. It backs up the author's Mac and home server every hour, and has been paired with a second Mac and a Windows 11 host as remotes. What's still missing is listed under [Not there yet](#not-there-yet). The storage used every day is Amazon S3; the other backends go through restic's own support but haven't had that mileage yet. It was built with an AI coding agent: see [How it was made](#how-it-was-made).
 
 ![charm-bak's TUI: a source's snapshots, each with how much it added, then the files in one snapshot and a preview of the selected file](docs/screenshot.png)
 
@@ -61,11 +61,25 @@ charm-bak is the missing layer for someone who wants restic's engine, their own 
 | Scheduling built in | yes, catches up after sleep | no | yes | yes | yes | yes |
 | Interface | TUI and menu bar | command line | web | desktop app | system UI | desktop app |
 | Credentials handled | Keychain, per-host keys made for you | you decide | in its config | in its config | n/a | in the app |
-| Several hosts from one place | yes, paired daemons | by hand | not checked | per host | no | per host |
+| Several hosts from one place | yes, paired daemons | by hand | yes, paired instances (Multihost Sync) | per host | no | per host |
 | Diff a backed-up file or folder against the live disk | yes | between snapshots only | not that I know of | not that I know of | no | not that I know of |
 | Open source | yes | yes | yes | yes | no | no |
 
-The other tools' columns are my understanding as of November 2026, not a tested review; check their documentation before relying on a cell. Sources: [Backrest](https://garethgeorge.github.io/backrest), [Arq pricing](https://arqbackup.com/pricing/), [Time Machine](https://support.apple.com/en-us/104984), [Kopia](https://kopia.io/docs/), [restic](https://restic.readthedocs.io).
+The other tools' columns are my understanding as of December 2026, not a tested review; check their documentation before relying on a cell. Sources: [Backrest](https://garethgeorge.github.io/backrest), [Arq pricing](https://arqbackup.com/pricing/), [Time Machine](https://support.apple.com/en-us/104984), [Kopia](https://kopia.io/docs/), [restic](https://restic.readthedocs.io).
+
+### Other front ends for restic
+
+restic has several front ends. If charm-bak isn't for you, one of these may be:
+
+| | Interface | Runs on | Several hosts | Scheduling | Status (December 2026) |
+|---|---|---|---|---|---|
+| **charm-bak** | TUI and menu bar app | Mac; Linux, Mac and Windows as remotes | one command pastes in, installs and pairs a remote; the Mac configures it, updates it and reads its backups even while it's down | yes | new, MIT |
+| [**Backrest**](https://github.com/garethgeorge/backrest) | web UI, tray app | Linux, macOS, Windows, Docker | Multihost Sync: instances installed on each host pair with a token; the server sees their history and, if allowed, edits their repos and plans | yes, cron | mature and active, GPL-3.0 |
+| [**Zerobyte**](https://github.com/nicotsx/zerobyte) | web UI | Docker | one server backs up local folders and shares it mounts (NFS, SMB, SFTP, WebDAV) | yes | active, in beta, AGPL-3.0 |
+| [**NPBackup**](https://github.com/netinvent/npbackup) | desktop GUI and CLI | Windows, Linux, macOS | per host, with an orchestrator for several repositories | via the system's task scheduler or cron | active, GPL-3.0 |
+| [**Restic Browser**](https://github.com/emuell/restic-browser) | desktop GUI | Windows, macOS, Linux | n/a | no: browses and restores only | maintained, MIT |
+
+No longer maintained: [Restatic](https://github.com/Mebus/restatic) (last change 2020) and [Resticity](https://github.com/ad-on-is/resticity) (archived). Without a UI, [resticprofile](https://github.com/creativeprojects/resticprofile) and [autorestic](https://github.com/cupcakearmy/autorestic) wrap restic in a config file and a schedule. Each row is from that project's README and documentation, not from running it; corrections are welcome.
 
 What charm-bak deliberately doesn't do: it isn't an engine (restic is), it doesn't manage buckets beyond creating one, it doesn't mount snapshots as a drive yet, and its TUI and menu bar app are macOS only. Linux and Windows hosts can be backed up as remotes; a desktop UI for them is far down the list.
 
@@ -105,6 +119,10 @@ Three parts, deliberately separate:
 Secrets stay on the host that uses them: in the Keychain on a Mac, in files only root (Linux) or SYSTEM and Administrators (Windows) can read on a remote. They are handed to restic through its environment for that one process and never appear on a command line or in a log.
 
 More detail: [the design](docs/design.md), [the protocol](docs/protocol.md) the TUI, the menu bar app and paired daemons speak, and [AGENTS.md](AGENTS.md), the running record of decisions.
+
+## How it was made
+
+charm-bak was built with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding agent. I decided what it does and how it behaves, and [AGENTS.md](AGENTS.md) records each of those decisions with its date and reason; Claude wrote most of the code and these docs, and I tested it on my own hosts. The parts that hold your data are restic's, not new code: charm-bak schedules restic and reads its JSON, and every repository it makes is a plain restic repository that restic alone can restore. The daemon's tests run real restic, and charm-bak has backed up my Mac and home server every hour since November 2026.
 
 ## Install
 
@@ -267,4 +285,4 @@ The daemon's tests run real restic against temporary folders. Nothing in the tes
 
 ## Licence
 
-MIT. See `LICENSE`. restic is BSD-2-Clause and is not bundled; charm-bak runs the `restic` you install.
+MIT. See `LICENSE`. restic is BSD-2-Clause and is not bundled: charm-bak runs the `restic` you install, or downloads restic's own release when there isn't one (see [Install](#install)).
