@@ -62,6 +62,7 @@ charm-bak is the missing layer for someone who wants restic's engine, their own 
 | Interface | TUI and menu bar | command line | web | desktop app | system UI | desktop app |
 | Credentials handled | Keychain, per-host keys made for you | you decide | in its config | in its config | n/a | in the app |
 | Several hosts from one place | yes, paired daemons | by hand | yes, paired instances (Multihost Sync) | per host | no | per host |
+| What each snapshot changed, through the whole tree | yes, with how much it added | `restic diff`, on the command line | not that I know of | `kopia diff`, on the command line | no | not that I know of |
 | Diff a backed-up file or folder against the live disk | yes | between snapshots only | not that I know of | not that I know of | no | not that I know of |
 | Open source | yes | yes | yes | yes | no | no |
 
@@ -71,13 +72,13 @@ The other tools' columns are my understanding as of December 2026, not a tested 
 
 restic has several front ends. If charm-bak isn't for you, one of these may be:
 
-| | Interface | Runs on | Several hosts | Scheduling | Status (December 2026) |
-|---|---|---|---|---|---|
-| **charm-bak** | TUI and menu bar app | Mac; Linux, Mac and Windows as remotes | one command pastes in, installs and pairs a remote; the Mac configures it, updates it and reads its backups even while it's down | yes | new, MIT |
-| [**Backrest**](https://github.com/garethgeorge/backrest) | web UI, tray app | Linux, macOS, Windows, Docker | Multihost Sync: instances installed on each host pair with a token; the server sees their history and, if allowed, edits their repos and plans | yes, cron | mature and active, GPL-3.0 |
-| [**Zerobyte**](https://github.com/nicotsx/zerobyte) | web UI | Docker | one server backs up local folders and shares it mounts (NFS, SMB, SFTP, WebDAV) | yes | active, in beta, AGPL-3.0 |
-| [**NPBackup**](https://github.com/netinvent/npbackup) | desktop GUI and CLI | Windows, Linux, macOS | per host, with an orchestrator for several repositories | via the system's task scheduler or cron | active, GPL-3.0 |
-| [**Restic Browser**](https://github.com/emuell/restic-browser) | desktop GUI | Windows, macOS, Linux | n/a | no: browses and restores only | maintained, MIT |
+| | Interface | Browsing backups | Runs on | Several hosts | Scheduling | Status (December 2026) |
+|---|---|---|---|---|---|---|
+| **charm-bak** | TUI and menu bar app | columns with a preview; each snapshot's tree cached locally, so reopening one is instant | Mac; Linux, Mac and Windows as remotes | one command pastes in, installs and pairs a remote; the Mac configures it, updates it and reads its backups even while it's down | yes | new, MIT |
+| [**Backrest**](https://github.com/garethgeorge/backrest) | web UI, tray app | an expandable tree per snapshot, with download; its docs warn it can be very slow on remote storage | Linux, macOS, Windows, Docker | Multihost Sync: instances installed on each host pair with a token; the server sees their history and, if allowed, edits their repos and plans | yes, cron | mature and active, GPL-3.0 |
+| [**Zerobyte**](https://github.com/nicotsx/zerobyte) | web UI | a file browser per snapshot | Docker | one server backs up local folders and shares it mounts (NFS, SMB, SFTP, WebDAV) | yes | active, in beta, AGPL-3.0 |
+| [**NPBackup**](https://github.com/netinvent/npbackup) | desktop GUI and CLI | a restore window, and a viewer for any restic repository | Windows, Linux, macOS | per host, with an orchestrator for several repositories | via the system's task scheduler or cron | active, GPL-3.0 |
+| [**Restic Browser**](https://github.com/emuell/restic-browser) | desktop GUI | what it's for: browse and restore any restic repository | Windows, macOS, Linux | n/a | no: browses and restores only | maintained, MIT |
 
 No longer maintained: [Restatic](https://github.com/Mebus/restatic) (last change 2020) and [Resticity](https://github.com/ad-on-is/resticity) (archived). Without a UI, [resticprofile](https://github.com/creativeprojects/resticprofile) and [autorestic](https://github.com/cupcakearmy/autorestic) wrap restic in a config file and a schedule. Each row is from that project's README and documentation, not from running it; corrections are welcome.
 
