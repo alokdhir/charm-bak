@@ -62,8 +62,8 @@ charm-bak is the missing layer for someone who wants restic's engine, their own 
 | Interface | TUI and menu bar | command line | web | desktop app | system UI | desktop app |
 | Credentials handled | Keychain, per-host keys made for you | you decide | in its config | in its config | n/a | in the app |
 | Several hosts from one place | yes, paired daemons | by hand | yes, paired instances (Multihost Sync) | per host | no | per host |
-| What each snapshot changed, through the whole tree | yes, with how much it added | `restic diff`, on the command line | not that I know of | `kopia diff`, on the command line | no | not that I know of |
-| Diff a backed-up file or folder against the live disk | yes | between snapshots only | not that I know of | not that I know of | no | not that I know of |
+| What each snapshot changed, through the whole tree | yes, with how much it added | `restic diff`, on the command line | no (an open request, [#726](https://github.com/garethgeorge/backrest/issues/726)) | `kopia diff`, on the command line | no | not in its documentation |
+| Diff a backed-up file or folder against the live disk | yes | between snapshots only | no | no: `kopia diff` compares two snapshots' objects | no | not in its documentation (restore replaces files whose size or date differ) |
 | Open source | yes | yes | yes | yes | no | no |
 
 The other tools' columns are my understanding as of December 2026, not a tested review; check their documentation before relying on a cell. Sources: [Backrest](https://garethgeorge.github.io/backrest), [Arq pricing](https://arqbackup.com/pricing/), [Time Machine](https://support.apple.com/en-us/104984), [Kopia](https://kopia.io/docs/), [restic](https://restic.readthedocs.io).
