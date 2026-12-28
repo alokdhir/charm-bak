@@ -19,6 +19,17 @@
         "started": "2026-11-19T12:00:00-05:00"
       },
       "paused": false,
+      "background": [
+        {
+          "id": "j-43",
+          "kind": "count",
+          "source": "3f9a",
+          "started": "2026-11-19T12:00:10-05:00",
+          "excludes": [
+            "/Users/alok/src/games"
+          ]
+        }
+      ],
       "full_disk_access": true
     }
   }

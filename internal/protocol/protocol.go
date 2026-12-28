@@ -197,6 +197,11 @@ const (
 	// KindRotate replaces a host's AWS key with a new one (key_rotate,
 	// or every 90 days): only keys charm-bak made.
 	KindRotate = "rotate"
+	// KindCount counts the snapshots a rewrite would change
+	// (source_rewrite with dry_run and background). It only reads, so it
+	// runs beside the job queue: status lists it under background, never
+	// as job.
+	KindCount = "count"
 )
 
 // Job is a running restic job. Source is empty for repository-wide jobs.
@@ -205,7 +210,20 @@ type Job struct {
 	Kind    string    `json:"kind"`
 	Source  *string   `json:"source"`
 	Started time.Time `json:"started"`
+	// Excludes are the paths a rewrite removes, or a count looks for.
+	Excludes []string `json:"excludes,omitempty"`
+	// Step is how far a rewrite has got: StepRewrite, then StepPrune.
+	Step string `json:"step,omitempty"`
+	// About is how many seconds a rewrite is expected to take in all,
+	// from Started; 0 when there's nothing to go by.
+	About int64 `json:"about,omitempty"`
 }
+
+// A rewrite's steps.
+const (
+	StepRewrite = "rewrite" // replacing the source's snapshots, one by one
+	StepPrune   = "prune"   // all replaced; freeing the space
+)
 
 // Run statuses.
 const (
@@ -233,6 +251,12 @@ type Run struct {
 	Error    string `json:"error"`
 	// Skipped is how many files an incomplete backup couldn't read.
 	Skipped int64 `json:"skipped,omitempty"`
+	// Excludes are a rewrite's or a count's paths. Snapshots is how many
+	// a count found them in, and About how many seconds removing them is
+	// expected to take.
+	Excludes  []string `json:"excludes,omitempty"`
+	Snapshots int      `json:"snapshots,omitempty"`
+	About     int64    `json:"about,omitempty"`
 }
 
 // App states.
@@ -323,6 +347,8 @@ type StatusResult struct {
 	State      string      `json:"state"`
 	Job        *Job        `json:"job"`
 	Paused     bool        `json:"paused"`
+	// Background are the counts running beside the queue (KindCount).
+	Background []Job `json:"background,omitempty"`
 	// FullDiskAccess is, on a Mac, whether the daemon can read what only
 	// Full Disk Access unlocks; absent elsewhere. Without it, backups
 	// skip protected folders (Mail, Messages, Safari, other users').
@@ -503,15 +529,17 @@ type SourceSetParams struct {
 
 // SourceRewriteParams removes Excludes (absolute paths) from every
 // existing snapshot of source ID. DryRun only counts the snapshots that
-// would change.
+// would change; with Background it answers at once with a KindCount job,
+// whose run says how many.
 type SourceRewriteParams struct {
-	ID       string   `json:"id"`
-	Excludes []string `json:"excludes"`
-	DryRun   bool     `json:"dry_run,omitempty"`
+	ID         string   `json:"id"`
+	Excludes   []string `json:"excludes"`
+	DryRun     bool     `json:"dry_run,omitempty"`
+	Background bool     `json:"background,omitempty"`
 }
 
 // SourceRewriteResult: for a dry run, how many snapshots would change;
-// otherwise the queued job.
+// otherwise (and for a background one) the job.
 type SourceRewriteResult struct {
 	Snapshots int  `json:"snapshots"`
 	Job       *Job `json:"job,omitempty"`

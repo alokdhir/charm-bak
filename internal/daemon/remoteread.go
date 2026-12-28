@@ -230,13 +230,27 @@ func (c *Core) saveRemote(host, key string, raw json.RawMessage) {
 // remoteRead answers req, which names a remote, without the remote where
 // it can; handled is false for everything that's the remote's to do.
 func (c *Core) remoteRead(ctx context.Context, req protocol.Request) (out any, handled bool, err error) {
-	host := req.Host
 	c.remotes.mu.Lock()
-	r := c.remotes.byID[host]
+	r := c.remotes.byID[req.Host]
 	c.remotes.mu.Unlock()
 	if r == nil {
 		return nil, false, nil // relay says there's no such host
 	}
+	out, handled, err = c.readFor(ctx, r, req)
+	if err != nil {
+		c.remotes.mu.Lock()
+		job := r.job
+		c.remotes.mu.Unlock()
+		// Made a protocol error here, so it's judged by what r is
+		// running, not by this host's own job.
+		err = protocolErrorDuring(err, job, r.peer.Name+"'s repository")
+	}
+	return out, handled, err
+}
+
+// readFor is remoteRead for the remote r.
+func (c *Core) readFor(ctx context.Context, r *remote, req protocol.Request) (out any, handled bool, err error) {
+	host := req.Host
 	params := func(v any) error {
 		if len(req.Params) == 0 {
 			return perr(protocol.ErrBadRequest, "%s needs params.", req.Method)
@@ -301,7 +315,7 @@ func (c *Core) remoteRead(ctx context.Context, req protocol.Request) (out any, h
 		if !ok {
 			return nil, false, nil
 		}
-		all, err := c.listVia(ctx, p.Snapshot, p.Path, func() (Engine, error) { return engine, c.remoteBusy(r) })
+		all, err := c.listVia(ctx, p.Snapshot, p.Path, func() (Engine, error) { return engine, nil })
 		if err != nil {
 			return nil, true, err
 		}
@@ -316,7 +330,7 @@ func (c *Core) remoteRead(ctx context.Context, req protocol.Request) (out any, h
 		if !ok {
 			return nil, false, nil
 		}
-		res, err := c.changes(ctx, p, func() (Engine, error) { return engine, c.remoteBusy(r) })
+		res, err := c.changes(ctx, p, func() (Engine, error) { return engine, nil })
 		return res, true, err
 
 	case protocol.MethodDump:
@@ -331,9 +345,6 @@ func (c *Core) remoteRead(ctx context.Context, req protocol.Request) (out any, h
 		if !ok {
 			return nil, false, nil
 		}
-		if err := c.remoteBusy(r); err != nil {
-			return nil, true, err
-		}
 		data, size, err := engine.Read(ctx, p.Snapshot, p.Path, dumpLimit(p.Max))
 		if err != nil {
 			return nil, true, err
@@ -341,19 +352,6 @@ func (c *Core) remoteRead(ctx context.Context, req protocol.Request) (out any, h
 		return dumpResult(data, size), true, nil
 	}
 	return nil, false, nil
-}
-
-// remoteBusy is the busy error while r is known to be cleaning up its
-// repository: restic's exclusive lock would fail every read.
-func (c *Core) remoteBusy(r *remote) error {
-	c.remotes.mu.Lock()
-	job := r.job
-	c.remotes.mu.Unlock()
-	if job != nil && (job.Kind == protocol.KindPrune || job.Kind == protocol.KindRewrite) {
-		return perrData(protocol.ErrBusy, protocol.BusyData{Job: *job},
-			"%s's repository is being cleaned up (started %s); browsing works again when it finishes.", r.peer.Name, job.Started.Local().Format("15:04"))
-	}
-	return nil
 }
 
 // remoteSources is host's sources as last saved.
@@ -407,9 +405,6 @@ func (c *Core) remoteMeta(ctx context.Context, r *remote, source string) protoco
 func (c *Core) remoteSnapshots(ctx context.Context, r *remote, engine Engine, source string) (protocol.SnapshotsResult, error) {
 	host := r.peer.Name
 	res := protocol.SnapshotsResult{Snapshots: []protocol.Snapshot{}}
-	if err := c.remoteBusy(r); err != nil {
-		return res, err
-	}
 	sources := c.remoteSources(host)
 	meta := c.remoteMeta(ctx, r, source)
 	pins := map[string]bool{}
@@ -501,7 +496,7 @@ func (c *Core) snapshotMeta(p protocol.SnapshotMetaParams) (protocol.SnapshotMet
 	// else notices rewritten ones still missing their figure.
 	if s, ok, err := c.store.Source(p.Source); err == nil && ok {
 		go func() {
-			engine, err := c.readable()
+			engine, err := c.engine()
 			if err != nil {
 				return
 			}
@@ -595,6 +590,9 @@ func (c *Core) syncRemote(ctx context.Context, r *remote, full bool) {
 // remoteEvent keeps what's known about r current from its own events.
 func (c *Core) remoteEvent(ctx context.Context, r *remote, e protocol.Event) {
 	switch {
+	case e.JobStarted != nil && e.JobStarted.Job.Kind == protocol.KindCount,
+		e.JobFinished != nil && e.JobFinished.Run.Kind == protocol.KindCount:
+		// Runs beside r's queue and changes nothing.
 	case e.JobStarted != nil:
 		job := e.JobStarted.Job
 		c.remotes.mu.Lock()
@@ -612,6 +610,12 @@ func (c *Core) remoteEvent(ctx context.Context, r *remote, e protocol.Event) {
 		c.remotes.mu.Lock()
 		r.job = e.StateChanged.Job
 		c.remotes.mu.Unlock()
+		if j := e.StateChanged.Job; j != nil && j.Step == protocol.StepPrune {
+			// A rewrite has replaced its source's snapshots.
+			c.mu.Lock()
+			c.dropRemoteListsLocked(r.peer.Name)
+			c.mu.Unlock()
+		}
 	case e.SourceChanged != nil:
 		// Its policy may have changed (what's kept and why), and the
 		// saved list is out of date.

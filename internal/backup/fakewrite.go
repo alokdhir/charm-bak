@@ -76,8 +76,8 @@ func (f *Fake) AddSource(ctx context.Context, p protocol.SourceAddParams) (proto
 	return s, nil
 }
 
-// RewriteSource: a dry run counts the source's snapshots; the real one
-// is a job that finishes at once. Rewrites records what was asked.
+// RewriteSource: a dry run counts the source's snapshots; the real one,
+// and a background count, is a job that finishes at once. Rewrites records what was asked.
 func (f *Fake) RewriteSource(_ context.Context, p protocol.SourceRewriteParams) (protocol.SourceRewriteResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -87,15 +87,25 @@ func (f *Fake) RewriteSource(_ context.Context, p protocol.SourceRewriteParams) 
 	if f.sourceIndexLocked(p.ID) < 0 {
 		return protocol.SourceRewriteResult{}, &protocol.Error{Code: protocol.ErrNotFound, Message: "No source with id " + p.ID + "."}
 	}
+	src := p.ID
+	if p.DryRun && p.Background {
+		f.nextID++
+		job := protocol.Job{ID: fmt.Sprintf("j-%x", f.nextID), Kind: protocol.KindCount, Source: &src, Started: time.Now(), Excludes: p.Excludes}
+		f.publishLocked(protocol.Event{Name: protocol.EventJobStarted, JobStarted: &protocol.JobStartedEvent{Job: job}})
+		run := protocol.Run{Job: job.ID, Kind: job.Kind, Source: &src, Started: job.Started, Ended: time.Now(), Status: protocol.RunOK,
+			Excludes: p.Excludes, Snapshots: len(f.snapshots[p.ID]), About: 360}
+		f.runs = append(f.runs, run)
+		f.publishLocked(protocol.Event{Name: protocol.EventJobFinished, JobFinished: &protocol.JobFinishedEvent{Run: run}})
+		return protocol.SourceRewriteResult{Job: &job}, nil
+	}
 	if p.DryRun {
 		return protocol.SourceRewriteResult{Snapshots: len(f.snapshots[p.ID])}, nil
 	}
 	f.Rewrites = append(f.Rewrites, p)
 	f.nextID++
-	src := p.ID
-	job := protocol.Job{ID: fmt.Sprintf("j-%x", f.nextID), Kind: protocol.KindRewrite, Source: &src, Started: time.Now()}
+	job := protocol.Job{ID: fmt.Sprintf("j-%x", f.nextID), Kind: protocol.KindRewrite, Source: &src, Started: time.Now(), Excludes: p.Excludes, Step: protocol.StepRewrite}
 	f.publishLocked(protocol.Event{Name: protocol.EventJobStarted, JobStarted: &protocol.JobStartedEvent{Job: job}})
-	run := protocol.Run{Job: job.ID, Kind: protocol.KindRewrite, Source: &src, Started: job.Started, Ended: time.Now(), Status: protocol.RunOK}
+	run := protocol.Run{Job: job.ID, Kind: protocol.KindRewrite, Source: &src, Started: job.Started, Ended: time.Now(), Status: protocol.RunOK, Excludes: p.Excludes}
 	f.runs = append(f.runs, run)
 	f.publishLocked(protocol.Event{Name: protocol.EventJobFinished, JobFinished: &protocol.JobFinishedEvent{Run: run}})
 	return protocol.SourceRewriteResult{Job: &job}, nil

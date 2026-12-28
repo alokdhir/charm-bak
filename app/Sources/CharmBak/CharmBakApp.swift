@@ -77,9 +77,16 @@ final class AppModel {
         /// Paired hosts, this Mac included, and how many are answering.
         var hosts = 0
         var online = 0
+        /// Each host and when it last made a snapshot, in the daemon's order.
+        var hostRuns: [HostRun] = []
         /// What's running on this Mac and what restarting would do to it,
         /// for the update prompt; nil when nothing is.
         var busy: String?
+    }
+
+    struct HostRun: Sendable {
+        var name: String
+        var lastBackup: Date?
     }
 
     var summary = Summary()
@@ -171,7 +178,7 @@ final class AppModel {
         s.paused = status.paused
         s.configured = status.repository != nil
         let sources = try? DaemonClient.call("sources", as: SourcesResult.self).sources
-        if let job = status.job {
+        if let job = status.job ?? status.background?.first {
             s.busy = describe(job, name: sources?.first { $0.id == job.source }?.name)
         }
         if let sources {
@@ -183,6 +190,18 @@ final class AppModel {
         if let hosts = try? DaemonClient.call("hosts", as: HostsResult.self).hosts {
             s.hosts = hosts.count
             s.online = hosts.filter { $0.local || $0.state == "ok" }.count
+            // Remotes are relayed (or answered from the daemon's cache when
+            // offline), so ask them all at once rather than one by one.
+            let last = HostDates(count: hosts.count)
+            DispatchQueue.concurrentPerform(iterations: hosts.count) { i in
+                let h = hosts[i]
+                let list = h.local ? sources : try? DaemonClient.call("sources", host: h.name, as: SourcesResult.self).sources
+                let newest = list?.compactMap { $0.lastRun }
+                    .filter { $0.kind == "backup" && !$0.snapshot.isEmpty }
+                    .map(\.ended).max()
+                last.set(i, newest)
+            }
+            s.hostRuns = hosts.indices.map { HostRun(name: hosts[$0].name, lastBackup: last.get($0)) }
         }
         return s
     }
@@ -200,6 +219,8 @@ final class AppModel {
             return "The repository check is running. Restarting now stops it; it's tried again later."
         case "rewrite":
             return "Removing files from past snapshots is running. Restarting now stops it, and it doesn't resume."
+        case "count":
+            return "Counting the snapshots that have something you excluded. Restarting now stops it; exclude it again to start over."
         default:
             return "A \(job.kind) job is running. Restarting now stops it."
         }
@@ -290,6 +311,17 @@ struct AppMenu: View {
             Button("Full Disk Access needed…") { AccessProbe.openSettings() }
         }
         Divider()
+        if !model.summary.hostRuns.isEmpty {
+            ForEach(model.summary.hostRuns, id: \.name) { h in
+                // Information only: an empty action keeps the name in the
+                // normal font, where a disabled item would be greyed out.
+                Button {} label: {
+                    Text(h.name)
+                    Text(Self.lastBackup(h.lastBackup))
+                }
+            }
+            Divider()
+        }
         Button("Open TUI") { TUILauncher.openInBackground() }
             .keyboardShortcut("o")
             .disabled(TUILauncher.binary == nil)
@@ -313,6 +345,25 @@ struct AppMenu: View {
         Divider()
         Button("Quit charm-bak") { model.quit() }
             .keyboardShortcut("q")
+    }
+}
+
+/// Results gathered from concurrentPerform, one slot per host.
+final class HostDates: @unchecked Sendable {
+    private var dates: [Date?]
+    private let lock = NSLock()
+    init(count: Int) { dates = Array(repeating: nil, count: count) }
+    func set(_ i: Int, _ d: Date?) { lock.withLock { dates[i] = d } }
+    func get(_ i: Int) -> Date? { lock.withLock { dates[i] } }
+}
+
+extension AppMenu {
+    static func lastBackup(_ date: Date?) -> String {
+        guard let date else { return "No backups yet" }
+        if Date().timeIntervalSince(date) < 60 { return "Backed up just now" }
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        return "Backed up \(f.localizedString(for: date, relativeTo: Date()))"
     }
 }
 

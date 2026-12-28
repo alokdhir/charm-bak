@@ -76,6 +76,7 @@ type Core struct {
 	noticeAt  time.Time
 	queue     []*pendingJob
 	current   *pendingJob
+	counts    map[string]*pendingJob         // running beside the queue, by job id; rewrite.go
 	keepCache map[string]map[string][]string // by source tag
 	snapLists map[string]snapList            // by source tag; cache.go
 	snapGen   int                            // bumped when snapLists is dropped
@@ -229,9 +230,15 @@ func (c *Core) enqueue(kind string, source *string, work func(context.Context, p
 // enqueueNoting is enqueue with note called on the new job before it can
 // start (under c.mu), to record what it's for.
 func (c *Core) enqueueNoting(kind string, source *string, note func(protocol.Job), work func(context.Context, protocol.Job) outcome) protocol.Job {
+	return c.enqueueJob(protocol.Job{Kind: kind, Source: source}, note, work)
+}
+
+// enqueueJob is enqueueNoting for a job that says more about itself than
+// its kind and source; its ID and start time are filled in here.
+func (c *Core) enqueueJob(j protocol.Job, note func(protocol.Job), work func(context.Context, protocol.Job) outcome) protocol.Job {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	j := protocol.Job{ID: newJobID(), Kind: kind, Source: source, Started: c.now()}
+	j.ID, j.Started = newJobID(), c.now()
 	if note != nil {
 		note(j)
 	}
@@ -274,7 +281,7 @@ func (c *Core) runNextLocked() {
 func (c *Core) finish(job protocol.Job, o outcome) {
 	run := protocol.Run{Job: job.ID, Kind: job.Kind, Source: job.Source, Started: job.Started, Ended: c.now(),
 		Status: o.status, FilesNew: o.filesNew, FilesChanged: o.filesChanged, BytesAdded: o.bytesAdded, Files: o.files, Bytes: o.bytes,
-		Snapshot: o.snapshot, Error: o.err, Skipped: o.skipped}
+		Snapshot: o.snapshot, Error: o.err, Skipped: o.skipped, Excludes: job.Excludes}
 	c.mu.Lock()
 	// A backup cut short by the daemon stopping (the app quitting, an
 	// update) leaves no run, like the queued jobs dropped with it: it's
@@ -337,18 +344,21 @@ func (c *Core) finish(job protocol.Job, o outcome) {
 func (c *Core) WaitIdle() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for c.current != nil || len(c.queue) > 0 {
+	for c.current != nil || len(c.queue) > 0 || len(c.counts) > 0 {
 		c.idle.Wait()
 	}
 }
 
-// Shutdown cancels the running job and drops the queue.
+// Shutdown cancels the running job and any counts, and drops the queue.
 func (c *Core) Shutdown() {
 	c.mu.Lock()
 	c.queue = nil
 	c.stopping = true
 	if c.current != nil {
 		c.current.cancel()
+	}
+	for _, p := range c.counts {
+		p.cancel()
 	}
 	c.mu.Unlock()
 	c.WaitIdle()
@@ -373,6 +383,10 @@ func (c *Core) cancelJob(id string) error {
 	}
 	if c.current != nil && c.current.job.ID == id {
 		c.current.cancel()
+		return nil
+	}
+	if p := c.counts[id]; p != nil {
+		p.cancel()
 		return nil
 	}
 	return perr(protocol.ErrNotFound, "No job %s is running or waiting.", id)
@@ -493,17 +507,24 @@ func (c *Core) engine() (Engine, error) {
 	return c.makeEngine(*r), nil
 }
 
-// readable is the engine for reads, which can't run while a prune holds
-// the repository's exclusive lock.
-func (c *Core) readable() (Engine, error) {
-	c.mu.Lock()
-	cur := c.currentJobLocked()
-	c.mu.Unlock()
-	if cur != nil && (cur.Kind == protocol.KindPrune || cur.Kind == protocol.KindRewrite) {
-		return nil, perrData(protocol.ErrBusy, protocol.BusyData{Job: *cur},
-			"The repository is being cleaned up (started %s); browsing works again when it finishes.", cur.Started.Local().Format("15:04"))
+// cleaning reports whether job replaces snapshots or deletes data while
+// it runs. Reads go on meanwhile (they take no lock and write nothing),
+// but one can ask for a snapshot just replaced or data just moved.
+func cleaning(job *protocol.Job) bool {
+	return job != nil && (job.Kind == protocol.KindPrune || job.Kind == protocol.KindRewrite)
+}
+
+// whileCleaning turns a read's failure into busy when job, running on the
+// same repository (whose: "The repository" or "pantry's repository"), may
+// be why: it's worth trying again once that ends.
+func whileCleaning(err error, job *protocol.Job, whose string) error {
+	var ee *EngineError
+	if !cleaning(job) || !errors.As(err, &ee) || (ee.Kind != ErrFailed && ee.Kind != ErrLocked) {
+		return err
 	}
-	return c.engine()
+	logf("a read failed during job %s: %v", job.ID, err)
+	return perrData(protocol.ErrBusy, protocol.BusyData{Job: *job},
+		"%s is being cleaned up (started %s), and that can't be read until it finishes.", whose, job.Started.Local().Format("15:04"))
 }
 
 // enqueueBackup backs up a source, applies its retention and refreshes
@@ -740,6 +761,15 @@ func perrData(code string, data any, format string, args ...any) *protocol.Error
 
 // protocolError turns any error from a handler into a protocol error.
 func (c *Core) protocolError(err error) *protocol.Error {
+	c.mu.Lock()
+	cur := c.currentJobLocked()
+	c.mu.Unlock()
+	return protocolErrorDuring(err, cur, "The repository")
+}
+
+// protocolErrorDuring is protocolError for a call on the repository
+// (whose) that cur was running on.
+func protocolErrorDuring(err error, cur *protocol.Job, whose string) *protocol.Error {
 	var pe *protocol.Error
 	if errors.As(err, &pe) {
 		return pe
@@ -748,11 +778,11 @@ func (c *Core) protocolError(err error) *protocol.Error {
 	if !errors.As(err, &ee) {
 		return perr(protocol.ErrInternal, "%v", err)
 	}
+	if errors.As(whileCleaning(err, cur, whose), &pe) {
+		return pe
+	}
 	switch ee.Kind {
 	case ErrLocked:
-		c.mu.Lock()
-		cur := c.currentJobLocked()
-		c.mu.Unlock()
 		if cur != nil {
 			return perrData(protocol.ErrBusy, protocol.BusyData{Job: *cur}, "%s", ee.Error())
 		}
@@ -872,6 +902,10 @@ func (c *Core) Handle(ctx context.Context, req protocol.Request) (any, error) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		res := protocol.StatusResult{State: c.stateLocked(), Job: c.currentJobLocked(), Paused: c.paused, FullDiskAccess: c.fullDiskAccess()}
+		for _, p := range c.counts {
+			res.Background = append(res.Background, p.job)
+		}
+		slices.SortFunc(res.Background, func(a, b protocol.Job) int { return a.Started.Compare(b.Started) })
 		if r != nil {
 			res.Repository = &protocol.Repository{Location: r.Location}
 			if c.stats != nil {
@@ -986,7 +1020,7 @@ func (c *Core) Handle(ctx context.Context, req protocol.Request) (any, error) {
 		if err := params(&p); err != nil {
 			return nil, err
 		}
-		engine, err := c.readable()
+		engine, err := c.engine()
 		if err != nil {
 			return nil, err
 		}
@@ -1086,7 +1120,7 @@ func (c *Core) Handle(ctx context.Context, req protocol.Request) (any, error) {
 			data, size, err = readLive(p.Path, limit)
 		} else {
 			var engine Engine
-			if engine, err = c.readable(); err != nil {
+			if engine, err = c.engine(); err != nil {
 				return nil, err
 			}
 			data, size, err = engine.Read(ctx, p.Snapshot, p.Path, limit)
@@ -1101,7 +1135,7 @@ func (c *Core) Handle(ctx context.Context, req protocol.Request) (any, error) {
 		if err := params(&p); err != nil {
 			return nil, err
 		}
-		return c.changes(ctx, p, c.readable)
+		return c.changes(ctx, p, c.engine)
 
 	case protocol.MethodDiff:
 		var p protocol.DiffParams
@@ -1328,7 +1362,7 @@ func (c *Core) Handle(ctx context.Context, req protocol.Request) (any, error) {
 		if err := params(&p); err != nil {
 			return nil, err
 		}
-		engine, err := c.readable()
+		engine, err := c.engine()
 		if err != nil {
 			return nil, err
 		}

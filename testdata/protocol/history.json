@@ -39,6 +39,26 @@
           "bytes": 41234567,
           "snapshot": "2438fde6f0ab7a4f56bb01e14c622cf15b71a19b189563de9dbf0c30222ffbc4",
           "error": "2 files could not be read"
+        },
+        {
+          "job": "j-43",
+          "kind": "count",
+          "source": "3f9a",
+          "started": "2026-11-19T12:00:10-05:00",
+          "ended": "2026-11-19T12:03:10-05:00",
+          "status": "ok",
+          "files_new": 0,
+          "files_changed": 0,
+          "bytes_added": 0,
+          "files": 0,
+          "bytes": 0,
+          "snapshot": "",
+          "error": "",
+          "excludes": [
+            "/Users/alok/src/games"
+          ],
+          "snapshots": 54,
+          "about": 360
         }
       ]
     }

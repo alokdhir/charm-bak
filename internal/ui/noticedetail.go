@@ -18,7 +18,14 @@ import (
 // on which host, and the whole reason; for a backup that skipped
 // files, every one of them with why (fetched now: history leaves them
 // out). Esc goes back to the list, Enter to the source.
+//
+// A count's details are its question, while it's still open.
 func (a *App) openNotice(list *noticeList, n notice) tea.Cmd {
+	if list.unanswered(a, n) {
+		a.modal = nil
+		a.askRewrite(n.host, n.run)
+		return nil
+	}
 	key := "run\x00" + n.host + "\x00" + n.run.Job
 	d := &diffView{loading: true, key: key, title: a.noticeTitle(n), sub: a.noticeSub(n),
 		back: list, loadingText: "reading the details…"}
@@ -148,6 +155,10 @@ func (a *App) takeNotice() tea.Cmd {
 // showNotice opens ^N at a clicked notification and its details. A popup
 // that's being worked in isn't thrown away: the footer says where it is.
 func (a *App) showNotice(n protocol.Notice) tea.Cmd {
+	if c, ok := a.modal.(*confirm); ok && c.count != nil && c.count.run.Job == n.Job {
+		go selectOwnWindow() // it's already asking
+		return nil
+	}
 	switch m := a.modal.(type) {
 	case nil, *noticeList:
 	case *diffView:

@@ -160,7 +160,7 @@ func TestStoreKeepsOldDefaults(t *testing.T) {
 	}
 	// As if this database predated that migration (the sixth) and the
 	// ones after it.
-	if _, err := s.db.Exec("DROP TABLE remote_cache; ALTER TABLE runs DROP COLUMN skipped; ALTER TABLE runs DROP COLUMN skipped_files; PRAGMA user_version = 5"); err != nil {
+	if _, err := s.db.Exec("DROP TABLE remote_cache; ALTER TABLE runs DROP COLUMN skipped; ALTER TABLE runs DROP COLUMN skipped_files; ALTER TABLE runs DROP COLUMN excludes; ALTER TABLE runs DROP COLUMN snapshots; ALTER TABLE runs DROP COLUMN about; PRAGMA user_version = 5"); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

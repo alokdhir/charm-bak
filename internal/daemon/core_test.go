@@ -310,6 +310,7 @@ type blockingEngine struct {
 	release chan struct{}
 	started chan struct{}
 	trees   atomic.Int32
+	readErr atomic.Pointer[EngineError] // what List fails with
 }
 
 func (b *blockingEngine) Maintain(ctx context.Context) error {
@@ -324,6 +325,9 @@ func (b *blockingEngine) Maintain(ctx context.Context) error {
 func (b *blockingEngine) Check(context.Context, int) error { return nil }
 
 func (b *blockingEngine) List(context.Context, string, string) ([]protocol.Entry, error) {
+	if err := b.readErr.Load(); err != nil {
+		return nil, err
+	}
 	return []protocol.Entry{}, nil
 }
 
@@ -334,7 +338,9 @@ func (b *blockingEngine) Tree(context.Context, string) (map[string][]protocol.En
 	return map[string][]protocol.Entry{"/": {{Name: "a", Type: protocol.TypeFile}}}, nil
 }
 
-func TestReadsAreBusyDuringPrune(t *testing.T) {
+// Reads go on while the repository is being cleaned up; one that fails
+// then says busy, and with what, instead of restic's own words.
+func TestReadsDuringPrune(t *testing.T) {
 	store := memStore(t)
 	store.SetRepository(RepositoryConfig{Location: "fake"})
 	eng := &blockingEngine{release: make(chan struct{}), started: make(chan struct{})}
@@ -342,10 +348,15 @@ func TestReadsAreBusyDuringPrune(t *testing.T) {
 	c, _ := serve(t, core)
 	core.Tick() // no prune has ever run: maintenance is due
 	<-eng.started
+	core.trees.start("x") // no background listing of x until the prune is over
+	if err := c.Call(context.Background(), protocol.MethodLs, protocol.LsParams{Snapshot: "x", Path: "/"}, nil); err != nil {
+		t.Fatalf("ls during prune: %v", err)
+	}
+	eng.readErr.Store(&EngineError{Kind: ErrFailed, Code: 1, Message: "pack gone"})
 	err := c.Call(context.Background(), protocol.MethodLs, protocol.LsParams{Snapshot: "x", Path: "/"}, nil)
 	var pe *protocol.Error
 	if !errors.As(err, &pe) || pe.Code != protocol.ErrBusy {
-		t.Fatalf("ls during prune: %v", err)
+		t.Fatalf("failed ls during prune: %v", err)
 	}
 	var busy protocol.BusyData
 	if json.Unmarshal(pe.Data, &busy) != nil || busy.Job.Kind != protocol.KindPrune {
@@ -357,6 +368,11 @@ func TestReadsAreBusyDuringPrune(t *testing.T) {
 	}
 	close(eng.release)
 	core.WaitIdle()
+	if code := callErr(c, protocol.MethodLs, protocol.LsParams{Snapshot: "x", Path: "/"}); code != protocol.ErrResticFailed {
+		t.Errorf("failed ls with nothing running: %s", code)
+	}
+	eng.readErr.Store(nil)
+	core.trees.finish("x", nil, errors.New("not loaded"))
 	if err := c.Call(context.Background(), protocol.MethodLs, protocol.LsParams{Snapshot: "x", Path: "/"}, nil); err != nil {
 		t.Errorf("ls after prune: %v", err)
 	}

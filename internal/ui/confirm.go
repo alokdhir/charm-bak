@@ -20,6 +20,9 @@ type confirm struct {
 	// danger marks answers drawn in red.
 	danger map[int]bool
 	act    func(a *App, answer int) tea.Cmd
+	// count: the finished count this asks about (askRewrite), so a click
+	// on its notification doesn't ask twice.
+	count *notice
 }
 
 func (c *confirm) typing() bool { return false }

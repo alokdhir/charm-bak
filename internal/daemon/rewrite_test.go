@@ -18,9 +18,18 @@ type rewriteEngine struct {
 	rewrites  [][]string // excludes per call, "dry:" first for dry runs
 	rewritten bool
 	pruned    bool
+	counting  chan struct{} // when set, dry runs wait for it (or cancel)
+	freeing   func()        // called by Maintain
 }
 
-func (e *rewriteEngine) Rewrite(_ context.Context, tag string, excludes []string, dry bool) (int, error) {
+func (e *rewriteEngine) Rewrite(ctx context.Context, tag string, excludes []string, dry bool) (int, error) {
+	if dry && e.counting != nil {
+		select {
+		case <-e.counting:
+		case <-ctx.Done():
+			return 0, &EngineError{Kind: ErrCancelled}
+		}
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	call := slices.Clone(excludes)
@@ -57,6 +66,9 @@ func (e *rewriteEngine) KeepReasons(context.Context, string, protocol.Retention,
 func (e *rewriteEngine) Stats(context.Context) (RepoStats, error) { return RepoStats{}, nil }
 
 func (e *rewriteEngine) Maintain(context.Context) error {
+	if e.freeing != nil {
+		e.freeing()
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.pruned = true
@@ -112,4 +124,74 @@ func TestSourceRewrite(t *testing.T) {
 // Tree is the warm-up that follows a snapshot listing.
 func (*rewriteEngine) Tree(context.Context, string) (map[string][]protocol.Entry, error) {
 	return map[string][]protocol.Entry{}, nil
+}
+
+// A background count runs beside the queue: it's in status but isn't the
+// job, one per question, cancellable; its run says how many and how long
+// removing them should take, which the rewrite after it carries.
+func TestBackgroundCount(t *testing.T) {
+	store := memStore(t)
+	store.SetRepository(RepositoryConfig{Location: "fake"})
+	src, _ := store.AddSource(StoredSource{Name: "home", Paths: []string{"/Users/a"}}, time.Now())
+	eng := &rewriteEngine{counting: make(chan struct{})}
+	clock := &testClock{t: time.Unix(1_900_000_000, 0)}
+	core := NewCore("test", store, func(RepositoryConfig) Engine { return eng }, clock.now)
+	c, _ := serve(t, core)
+	events, stop := core.Subscribe()
+	defer stop()
+	p := protocol.SourceRewriteParams{ID: src.ID, Excludes: []string{"/Users/a/Games"}, DryRun: true, Background: true}
+
+	first := call[protocol.SourceRewriteResult](t, c, protocol.MethodSourceRewrite, p)
+	if first.Job == nil || first.Job.Kind != protocol.KindCount || !slices.Equal(first.Job.Excludes, p.Excludes) {
+		t.Fatalf("job %+v", first.Job)
+	}
+	if again := call[protocol.SourceRewriteResult](t, c, protocol.MethodSourceRewrite, p); again.Job.ID != first.Job.ID {
+		t.Errorf("asked again: another count %s", again.Job.ID)
+	}
+	st := call[protocol.StatusResult](t, c, protocol.MethodStatus, nil)
+	if st.Job != nil || st.State != protocol.StateIdle || len(st.Background) != 1 || st.Background[0].ID != first.Job.ID {
+		t.Errorf("status %+v", st)
+	}
+	call[protocol.Empty](t, c, protocol.MethodCancel, protocol.CancelParams{Job: first.Job.ID})
+	core.WaitIdle()
+	if run, _, _ := store.Run(first.Job.ID); run == nil || run.Status != protocol.RunCancelled {
+		t.Errorf("cancelled run %+v", run)
+	}
+
+	second := call[protocol.SourceRewriteResult](t, c, protocol.MethodSourceRewrite, p)
+	clock.advance(2 * time.Minute)
+	close(eng.counting)
+	core.WaitIdle()
+	run, _, _ := store.Run(second.Job.ID)
+	if run == nil || run.Status != protocol.RunOK || run.Snapshots != 1 || run.About != 120+freeingGuess || !slices.Equal(run.Excludes, p.Excludes) {
+		t.Fatalf("run %+v", run)
+	}
+	if eng.rewritten {
+		t.Fatal("a count rewrote")
+	}
+
+	// The rewrite: the count's estimate, then its last step's, with how
+	// long that took kept for the next one.
+	eng.freeing = func() { clock.advance(40 * time.Second) }
+	p.DryRun, p.Background = false, false
+	res := call[protocol.SourceRewriteResult](t, c, protocol.MethodSourceRewrite, p)
+	if res.Job.Step != protocol.StepRewrite || res.Job.About != run.About {
+		t.Errorf("rewrite job %+v", res.Job)
+	}
+	core.WaitIdle()
+	if n := core.freeingAbout(); n != 40 {
+		t.Errorf("next estimate for freeing: %d", n)
+	}
+	freeing := false
+	for len(events) > 0 {
+		if e := <-events; e.StateChanged != nil && e.StateChanged.Job != nil && e.StateChanged.Job.Step == protocol.StepPrune {
+			freeing = true
+		}
+	}
+	if !freeing {
+		t.Error("no event for the prune step")
+	}
+	if last, _ := store.LastRun(src.ID, protocol.KindRewrite); last == nil || !slices.Equal(last.Excludes, p.Excludes) {
+		t.Errorf("rewrite run %+v", last)
+	}
 }

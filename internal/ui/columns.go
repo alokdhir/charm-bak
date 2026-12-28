@@ -113,6 +113,8 @@ func (a *App) renderColumns() string {
 		default:
 			if e, ok := a.selectedEntry(); ok && !e.IsDir() {
 				pane = a.renderFile(e, pw, h)
+			} else if n, ok := a.wantEntry(walked); ok && a.busyDir != "" && n.key() == a.busyDir {
+				pane = lipgloss.NewStyle().Width(pw).Padding(1, 1).Render(styles.HealthStyle(styles.Warn).Render(a.busyText()))
 			}
 		}
 		parts = append(parts, lipgloss.NewStyle().Width(pw).MaxWidth(pw).Height(h).MaxHeight(h).Render(pane))
@@ -329,6 +331,8 @@ func (a *App) renderFile(e node, width, height int) string {
 	switch {
 	case a.file.key != e.key() || a.file.loading:
 		lines = append(lines, styles.MutedStyle().Render(" loading…"))
+	case isBusy(a.file.err):
+		lines = append(lines, strings.Split(styles.HealthStyle(styles.Warn).Width(max(width-1, 1)).PaddingLeft(1).Render(a.busyText()), "\n")...)
 	case a.file.err != nil:
 		lines = append(lines, styles.HealthStyle(styles.Fail).Render(" "+a.file.err.Error()))
 	case a.file.dump.Binary || bytes.IndexByte(a.file.dump.Data, 0) >= 0:

@@ -461,7 +461,8 @@ func TestAsyncConfirmWaitsForOpenPopup(t *testing.T) {
 	if _, ok := form.(*sourceForm); !ok {
 		t.Fatalf("e: modal %T", form)
 	}
-	a.Update(excludedMsg{source: src, shown: "docs/", path: "/x/docs", past: true, count: 3})
+	run := protocol.Run{Job: "j-c", Kind: protocol.KindCount, Source: &src.ID, Status: protocol.RunOK, Excludes: []string{"/x/docs"}, Snapshots: 3}
+	a.handleEvent(protocol.Event{Name: protocol.EventJobFinished, JobFinished: &protocol.JobFinishedEvent{Run: run}})
 	if a.modal != form {
 		t.Fatalf("the count's answer replaced the form: modal %T", a.modal)
 	}

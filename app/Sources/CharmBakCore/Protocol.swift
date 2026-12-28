@@ -107,6 +107,9 @@ public struct Job: Codable, Sendable {
     public var kind: String
     public var source: String?
     public var started: Date
+    public var excludes: [String]?
+    public var step: String?
+    public var about: Int64?
 }
 
 public struct Run: Codable, Sendable {
@@ -124,6 +127,11 @@ public struct Run: Codable, Sendable {
     public var snapshot: String
     public var error: String
     public var skipped: Int64?
+    /// A rewrite's or a count's paths, how many snapshots a count found
+    /// them in, and how many seconds removing them is expected to take.
+    public var excludes: [String]?
+    public var snapshots: Int?
+    public var about: Int64?
 }
 
 public enum AppState: String, Codable, Sendable {
@@ -153,6 +161,7 @@ public struct StatusResult: Codable, Sendable {
     public var state: AppState
     public var job: Job?
     public var paused: Bool
+    public var background: [Job]?
     public var fullDiskAccess: Bool?
 }
 
@@ -225,6 +234,7 @@ public struct SourceRewriteParams: Codable, Sendable {
     public var id: String
     public var excludes: [String]
     public var dryRun: Bool?
+    public var background: Bool?
 }
 public struct SourceRewriteResult: Codable, Sendable { public var snapshots: Int; public var job: Job? }
 public struct SourceSetParams: Codable, Sendable {

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -43,7 +44,44 @@ func (a *App) tasks() []task {
 		rj := a.remoteJobs[h]
 		ts = append(ts, task{host: h, job: rj.job, progress: rj.progress})
 	}
+	// Counts run beside each host's queue.
+	for _, c := range a.counts {
+		if c.host == "" {
+			c.host = a.localHost()
+		}
+		ts = append(ts, c)
+	}
 	return ts
+}
+
+// setCounts records the counts host ("" is this one) is running.
+func (a *App) setCounts(host string, jobs []protocol.Job) {
+	a.counts = slices.DeleteFunc(a.counts, func(t task) bool { return t.host == host })
+	for _, j := range jobs {
+		a.counts = append(a.counts, task{host: host, job: j})
+	}
+}
+
+// countEvent follows a count starting or finishing on host ("" is this
+// one); false for any other event.
+func (a *App) countEvent(host string, e protocol.Event) bool {
+	switch {
+	case e.JobStarted != nil && e.JobStarted.Job.Kind == protocol.KindCount:
+		j := e.JobStarted.Job
+		if !slices.ContainsFunc(a.counts, func(t task) bool { return t.host == host && t.job.ID == j.ID }) {
+			a.counts = append(a.counts, task{host: host, job: j})
+		}
+		return true
+	case e.JobFinished != nil && e.JobFinished.Run.Kind == protocol.KindCount:
+		run := e.JobFinished.Run
+		a.counts = slices.DeleteFunc(a.counts, func(t task) bool { return t.host == host && t.job.ID == run.Job })
+		if host == "" {
+			host = a.localHost()
+		}
+		a.countFinished(host, run)
+		return true
+	}
+	return false
 }
 
 // hostSource is host's source id, if loaded.
@@ -59,12 +97,7 @@ func (a *App) hostSource(host, id string) (protocol.Source, bool) {
 // taskTitle is what a job does: "backing up home", with "on pantry" for
 // a remote's.
 func (a *App) taskTitle(t task) string {
-	text := jobKindText(t.job.Kind)
-	if t.job.Source != nil {
-		if s, ok := a.hostSource(t.host, *t.job.Source); ok {
-			text += " " + s.Name
-		}
-	}
+	text := a.jobWords(t.host, t.job)
 	if len(a.hosts) > 1 {
 		text += " on " + t.host
 	}
@@ -97,6 +130,9 @@ func (a *App) taskIndicator() string {
 		text := a.taskTitle(ts[0])
 		if p := ts[0].progress; p != nil && p.Percent > 0 {
 			text += fmt.Sprintf(" %d%%", int(p.Percent*100))
+		}
+		if left := jobTime(a.now(), ts[0].job); left != "" {
+			text += ", " + left
 		}
 		return a.spinFrame() + " " + text + " · ^T"
 	}
@@ -144,9 +180,16 @@ func (m *taskList) update(a *App, msg tea.Msg) tea.Cmd {
 		if t.host == a.localHost() {
 			repo = a.repo
 		}
+		body := "Stop " + title + "? What it had done so far is kept where restic keeps it (a backup's partial upload is reused next time)."
+		switch t.job.Kind {
+		case protocol.KindCount:
+			body = "Stop " + title + "? Nothing has been removed from past snapshots; it's still excluded from new backups."
+		case protocol.KindRewrite:
+			body = "Stop " + title + "? Snapshots already replaced stay without it, and the space is freed by the next cleanup."
+		}
 		a.modal = &confirm{
 			title:   "Cancel",
-			body:    "Stop " + title + "? What it had done so far is kept where restic keeps it (a backup's partial upload is reused next time).",
+			body:    body,
 			answers: []string{"Stop it", "Keep going"},
 			pick:    1,
 			danger:  map[int]bool{0: true},
@@ -185,7 +228,7 @@ func (m *taskList) view(a *App) string {
 			title = styles.FieldValueStyle().Render(title)
 		}
 		b.WriteString(fitRow(title, styles.MutedStyle().Render("started "+agoText(a.now(), t.job.Started)), inner) + "\n")
-		b.WriteString(styles.MutedStyle().Width(inner).MaxHeight(1).Render(taskProgress(t.progress)) + "\n\n")
+		b.WriteString(styles.MutedStyle().Width(inner).MaxHeight(1).Render(cmp.Or(taskProgress(t.progress), jobTime(a.now(), t.job))) + "\n\n")
 	}
 	keys := []string{"↑/↓", "move"}
 	if m.cur < len(ts) && ts[m.cur].job.Source != nil {
@@ -225,8 +268,8 @@ func (a *App) goToSource(host, id string) tea.Cmd {
 	return nil
 }
 
-// A notification as the Mac showed it: a failed run, or a finished
-// rewrite (Notifier.swift's rules), rebuilt from history.
+// A notification as the Mac showed it: a failed run, a finished count
+// (with its question) or rewrite (Notifier.swift's rules), rebuilt from history.
 type notice struct {
 	host string
 	run  protocol.Run
@@ -284,7 +327,8 @@ func (a *App) openNotices() tea.Cmd {
 			out  noticesMsg
 			ctx  = context.Background()
 			keep = func(r protocol.Run) bool {
-				return r.Status == protocol.RunFailed || r.Status == protocol.RunIncomplete || (r.Kind == protocol.KindRewrite && r.Status == protocol.RunOK)
+				return r.Status == protocol.RunFailed || r.Status == protocol.RunIncomplete ||
+					(r.Status == protocol.RunOK && (r.Kind == protocol.KindRewrite || r.Kind == protocol.KindCount))
 			}
 		)
 		for _, s := range srcs {
@@ -331,6 +375,16 @@ func (a *App) noticeTitle(n notice) string {
 	if n.run.Kind == protocol.KindRewrite && n.run.Status == protocol.RunOK {
 		return "Past snapshots of " + name + on + " cleaned up"
 	}
+	if n.run.Kind == protocol.KindCount {
+		paths := a.pathsText(n.host, n.run.Excludes)
+		switch {
+		case n.run.Status != protocol.RunOK:
+			return "Counting " + name + on + "'s snapshots with " + paths + " failed"
+		case n.run.Snapshots == 0:
+			return "No past snapshot of " + name + on + " has " + paths
+		}
+		return paths + " is in " + pluralize(n.run.Snapshots, "snapshot") + " of " + name + on
+	}
 	switch {
 	case n.run.Status == protocol.RunIncomplete && name != "":
 		return "Backup of " + name + on + ": " + skippedText(n.run.Skipped)
@@ -350,6 +404,22 @@ func (a *App) noticeTitle(n notice) string {
 		return strings.ToUpper(n.run.Kind[:1]) + n.run.Kind[1:] + " of " + name + on + " failed"
 	}
 	return strings.ToUpper(n.run.Kind[:1]) + n.run.Kind[1:] + on + " failed"
+}
+
+// unanswered reports whether n is a count that found something nobody
+// has removed since, so its question can still be asked.
+func (m *noticeList) unanswered(a *App, n notice) bool {
+	if n.run.Kind != protocol.KindCount || n.run.Status != protocol.RunOK || n.run.Snapshots == 0 {
+		return false
+	}
+	same := func(host string, source *string, excludes []string) bool {
+		return host == n.host && source != nil && *source == *n.run.Source && slices.Equal(excludes, n.run.Excludes)
+	}
+	return !slices.ContainsFunc(m.list, func(o notice) bool {
+		return o.run.Kind == protocol.KindRewrite && o.run.Status == protocol.RunOK && o.run.Ended.After(n.run.Ended) && same(o.host, o.run.Source, o.run.Excludes)
+	}) && !slices.ContainsFunc(a.tasks(), func(t task) bool {
+		return t.job.Kind == protocol.KindRewrite && same(t.host, t.job.Source, t.job.Excludes)
+	})
 }
 
 func (m *noticeList) update(a *App, msg tea.Msg) tea.Cmd {
@@ -431,6 +501,15 @@ func (m *noticeList) view(a *App) string {
 		detail := n.run.Error
 		if n.run.Status == protocol.RunOK {
 			detail = "Removed from them, and the space freed."
+			if n.run.Kind == protocol.KindCount {
+				detail = "Nothing to remove."
+				if n.run.Snapshots > 0 {
+					detail = "Removed since."
+					if m.unanswered(a, n) {
+						detail = "Enter asks whether to remove it from them."
+					}
+				}
+			}
 		}
 		d := styles.MutedStyle().Width(inner - 2).Render(detail)
 		lines := strings.Split(d, "\n")

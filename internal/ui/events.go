@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -106,6 +107,9 @@ func (a *App) handleEvent(e protocol.Event) tea.Cmd {
 	if e.Host != "" {
 		return a.handleRemoteEvent(e)
 	}
+	if a.countEvent("", e) {
+		return a.loadStatus()
+	}
 	switch e.Name {
 	case protocol.EventProgress:
 		if a.job != nil && e.Progress.JobID == a.job.ID {
@@ -116,6 +120,7 @@ func (a *App) handleEvent(e protocol.Event) tea.Cmd {
 	case protocol.EventJobStarted:
 		j := e.JobStarted.Job
 		a.job, a.progress = &j, nil
+		a.rewriteBegan(a.localHost(), j)
 		return a.loadStatus()
 	case protocol.EventJobFinished:
 		run := e.JobFinished.Run
@@ -126,6 +131,8 @@ func (a *App) handleEvent(e protocol.Event) tea.Cmd {
 		cmds := []tea.Cmd{a.loadStatus(), a.loadSources()}
 		if run.Source != nil && a.selectedSourceID() == a.localHost()+"/"+*run.Source {
 			cmds = append(cmds, a.loadSnapshots())
+		} else {
+			cmds = append(cmds, a.readAgain(a.localHost(), run))
 		}
 		return tea.Batch(cmds...)
 	case protocol.EventSourceChanged:
@@ -138,11 +145,12 @@ func (a *App) handleEvent(e protocol.Event) tea.Cmd {
 		}
 		return nil
 	case protocol.EventStateChanged:
+		was := a.job
 		a.job = e.StateChanged.Job
 		if a.job == nil {
 			a.progress = nil
 		}
-		return a.loadStatus()
+		return tea.Batch(a.loadStatus(), a.replacedSnapshots(a.localHost(), was, a.job))
 	}
 	return nil
 }
@@ -151,6 +159,9 @@ func (a *App) handleEvent(e protocol.Event) tea.Cmd {
 // ours. The hero's job and progress are this host's, so a remote's
 // jobs only refresh its sources and, when it's in view, its snapshots.
 func (a *App) handleRemoteEvent(e protocol.Event) tea.Cmd {
+	if a.countEvent(e.Host, e) {
+		return a.loadSources()
+	}
 	switch e.Name {
 	case protocol.EventProgress:
 		if j := a.remoteJobs[e.Host]; j != nil && j.job.ID == e.Progress.JobID {
@@ -161,11 +172,16 @@ func (a *App) handleRemoteEvent(e protocol.Event) tea.Cmd {
 	case protocol.EventStateChanged:
 		// Also sent when the remote's repository size is read: reload
 		// to get its status.
+		var was *protocol.Job
+		if j := a.remoteJobs[e.Host]; j != nil {
+			was = &protocol.Job{ID: j.job.ID, Step: j.job.Step}
+		}
 		a.setRemoteJob(e.Host, e.StateChanged.Job)
-		return a.loadSources()
+		return tea.Batch(a.loadSources(), a.replacedSnapshots(e.Host, was, e.StateChanged.Job))
 	case protocol.EventJobStarted:
 		j := e.JobStarted.Job
 		a.setRemoteJob(e.Host, &j)
+		a.rewriteBegan(e.Host, j)
 		return a.loadSources()
 	case protocol.EventHostChanged, protocol.EventSourceChanged:
 		return a.loadSources()
@@ -182,10 +198,67 @@ func (a *App) handleRemoteEvent(e protocol.Event) tea.Cmd {
 		cmds := []tea.Cmd{a.loadSources()}
 		if run.Source != nil && a.selectedSourceID() == e.Host+"/"+*run.Source {
 			cmds = append(cmds, a.loadSnapshots())
+		} else {
+			cmds = append(cmds, a.readAgain(e.Host, run))
 		}
 		return tea.Batch(cmds...)
 	}
 	return nil
+}
+
+// replacedSnapshots reloads the snapshots on screen when a rewrite of
+// their source has just replaced them all (it's on to freeing the space):
+// the old ones can't be read any more.
+func (a *App) replacedSnapshots(host string, was, now *protocol.Job) tea.Cmd {
+	if now == nil || now.Step != protocol.StepPrune || now.Source == nil || (was != nil && was.ID == now.ID && was.Step == now.Step) {
+		return nil
+	}
+	if a.selectedSourceID() != host+"/"+*now.Source {
+		return nil
+	}
+	return a.loadSnapshots()
+}
+
+// readAgain retries what couldn't be read while run, a cleanup on host's
+// repository, was going on.
+func (a *App) readAgain(host string, run protocol.Run) tea.Cmd {
+	if run.Kind != protocol.KindPrune && run.Kind != protocol.KindRewrite {
+		return nil
+	}
+	if s, ok := a.selSource(); !ok || s.Host != host {
+		return nil
+	}
+	if a.snapsFor != a.selectedSourceID() {
+		return a.loadSnapshots()
+	}
+	if a.busyDir == "" && !isBusy(a.file.err) {
+		return nil
+	}
+	a.busyDir, a.file = "", filePreview{}
+	return a.refreshFrom(a.nextLevel())
+}
+
+// isBusy reports whether err is a read that failed because the
+// repository was being cleaned up.
+func isBusy(err error) bool {
+	var pe *protocol.Error
+	return errors.As(err, &pe) && pe.Code == protocol.ErrBusy
+}
+
+// busyText is a busy read in the pane where its result would be: what's
+// going on and for how long. It's read again by itself afterwards.
+func (a *App) busyText() string {
+	s, _ := a.selSource()
+	for _, t := range a.tasks() {
+		if t.host == s.Host && (t.job.Kind == protocol.KindPrune || t.job.Kind == protocol.KindRewrite) {
+			text := "Can't be read while " + s.Host + " is " + a.jobWords(t.host, t.job)
+			if left := jobTime(a.now(), t.job); left != "" {
+				text += " (" + left + ")"
+			}
+			return text + ". It opens by itself after."
+		}
+	}
+	return "Can't be read while the repository is being cleaned up. It opens by itself after."
 }
 
 // localHost is this host's name, as its daemon reports it.
@@ -219,6 +292,9 @@ func (a *App) runSummary(run protocol.Run) string {
 	case protocol.RunOK:
 		if run.Kind == protocol.KindBackup {
 			return "Finished " + what + ": " + humanBytes(run.BytesAdded) + " new"
+		}
+		if run.Kind == protocol.KindRewrite && len(run.Excludes) > 0 {
+			return "Removed " + a.pathsText(a.localHost(), run.Excludes) + " from " + a.sourceName(a.localHost(), run.Source) + "'s past snapshots"
 		}
 		return "Finished " + what
 	case protocol.RunCancelled:
@@ -291,6 +367,7 @@ func (a *App) setRemoteJob(host string, j *protocol.Job) {
 		a.remoteJobs = map[string]*remoteJob{}
 	}
 	if cur := a.remoteJobs[host]; cur != nil && cur.job.ID == j.ID {
+		cur.job = *j // a rewrite's step and time left change as it goes
 		return
 	}
 	a.remoteJobs[host] = &remoteJob{job: *j}

@@ -159,10 +159,10 @@ func (c *Core) warmTree(engine Engine, snapshot string) {
 
 // list answers a directory listing from the tree cache when it can;
 // otherwise it starts the snapshot's tree loading and asks the engine for
-// just this directory meanwhile. A loaded tree is used even while a prune
-// blocks other reads: its snapshot's contents can't have changed.
+// just this directory meanwhile. A loaded tree is right whatever runs on
+// the repository: a snapshot's contents can't change.
 func (c *Core) list(ctx context.Context, snapshot, dir string) ([]protocol.Entry, error) {
-	return c.listVia(ctx, snapshot, dir, c.readable)
+	return c.listVia(ctx, snapshot, dir, c.engine)
 }
 
 // listVia is list with the engine to read through: this host's, or a

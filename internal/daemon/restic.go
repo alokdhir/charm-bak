@@ -34,10 +34,11 @@ type ResticEngine struct {
 	Secrets func(RepositoryConfig) (map[string]string, error)
 }
 
-// noLock goes on every read. The daemon never reads while its own prune
-// runs (Core.readable), and each host has its own repository, so the
-// lock only costs time: about 0.4s per call on S3 (measured 2026-11-20).
-// A prune run by hand meanwhile can make a read fail, never damage data.
+// noLock goes on every read. The lock costs about 0.4s per call on S3
+// (measured 2026-11-20), and would shut reads out while a prune or a
+// rewrite runs. Without it such a job can make a read fail (it wanted
+// data just moved, or a snapshot just replaced), never damage anything:
+// whileCleaning says so to the client.
 const noLock = "--no-lock"
 
 // defaultBackupFlags go on every backup (docs/design.md, Sources).
@@ -926,7 +927,9 @@ func (r *ResticEngine) Rewrite(ctx context.Context, tag string, excludes []strin
 	}
 	args := []string{"rewrite", "--tag", tag}
 	if dryRun {
-		args = append(args, "--dry-run")
+		// No lock: it runs beside backups, whose retention needs the
+		// repository to itself.
+		args = append(args, "--dry-run", noLock)
 	} else {
 		args = append(args, "--forget")
 	}

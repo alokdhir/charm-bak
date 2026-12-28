@@ -107,6 +107,8 @@ type App struct {
 	srcCur       cursor                               // indexes srcRows(), headers included
 	collapsed    map[string]bool                      // folded host headers, this session only
 	remoteJobs   map[string]*remoteJob                // by host: what each remote is running
+	counts       []task                               // running beside the queues; host "" is this one
+	busyDir      string                               // node key of a folder that couldn't be read during a cleanup
 	hostStatus   map[string]protocol.StatusResult     // by host: each remote's status
 	repos        map[string]protocol.RepositoryResult // by host: its repository and defaults, for its header
 	spin         spinner.Model                        // on sources that are backing up
@@ -418,7 +420,7 @@ func (a *App) anyRunning() bool {
 	if m, ok := a.modal.(*addRemote); ok && m.waiting(a.now()) {
 		return true
 	}
-	return a.job != nil || len(a.remoteJobs) > 0 || slices.ContainsFunc(a.hosts, func(h protocol.Host) bool {
+	return a.job != nil || len(a.remoteJobs) > 0 || len(a.counts) > 0 || slices.ContainsFunc(a.hosts, func(h protocol.Host) bool {
 		return h.State != protocol.HostOK && h.Error == hostConnecting
 	})
 }
@@ -448,6 +450,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.offerRestart()
 			offer := a.offerSetup()
 			a.job = msg.st.Job
+			a.setCounts("", msg.st.Background)
 			if a.job == nil {
 				a.progress = nil
 			}
@@ -502,6 +505,10 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.hostStatus != nil {
 			a.hostStatus = msg.hostStatus
+			a.counts = slices.DeleteFunc(a.counts, func(t task) bool { return t.host != "" })
+			for host, st := range msg.hostStatus {
+				a.setCounts(host, st.Background)
+			}
 		}
 		if msg.repos != nil {
 			a.repos = msg.repos
@@ -565,8 +572,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// snapshot and leaves the tree alone if that snapshot is still
 		// selected.
 		prev := ""
+		var prevTime time.Time
 		if a.snapsFor == msg.source && a.snapCur.pos < len(a.snaps) {
-			prev = a.snaps[a.snapCur.pos].ID
+			prev, prevTime = a.snaps[a.snapCur.pos].ID, a.snaps[a.snapCur.pos].Time
 		}
 		if a.snapsFor != msg.source {
 			a.snapFilter = "" // it was for another source's snapshots
@@ -583,8 +591,13 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The snapshot being browsed is gone (forgotten, or rewritten
 		// under a new id): its tree columns go with it, and so does
 		// focus, which would otherwise sit in a column that isn't there.
+		// A rewritten one keeps its time: the cursor stays on it.
 		a.snapCur = cursor{}
-		if vis, ok := a.visibleRows(colSnapshots); ok && len(vis) > 0 {
+		if i := slices.IndexFunc(a.snaps, func(s protocol.Snapshot) bool { return !prevTime.IsZero() && s.Time.Equal(prevTime) }); i >= 0 {
+			a.snapCur.pos = i
+			a.keepVisible(colSnapshots)
+		}
+		if vis, ok := a.visibleRows(colSnapshots); ok && len(vis) > 0 && !slices.Contains(vis, a.snapCur.pos) {
 			a.snapCur.pos = vis[0]
 		}
 		a.col = min(a.col, colSnapshots)
@@ -603,6 +616,11 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if a.rootIsFile(msg) {
 			return a, a.refreshFrom(0)
+		}
+		a.busyDir = ""
+		if isBusy(msg.err) {
+			a.busyDir = msg.dir.key() // the pane says why; readAgain retries
+			return a, nil
 		}
 		if msg.err != nil {
 			a.err = msg.err

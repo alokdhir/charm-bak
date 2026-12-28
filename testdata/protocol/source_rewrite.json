@@ -4,7 +4,9 @@
     "method": "source_rewrite",
     "params": {
       "id": "998cad94",
-      "excludes": ["/Users/alok/Library/Keychains/FEEA8E84-FDB5-536D-81AE-172646D1C075"]
+      "excludes": [
+        "/Users/alok/Library/Keychains/FEEA8E84-FDB5-536D-81AE-172646D1C075"
+      ]
     }
   },
   "reply": {
@@ -15,7 +17,12 @@
         "id": "j-7f3a9c21",
         "kind": "rewrite",
         "source": "998cad94",
-        "started": "2026-11-23T18:20:00-05:00"
+        "started": "2026-11-23T18:20:00-05:00",
+        "excludes": [
+          "/Users/alok/Library/Keychains/FEEA8E84-FDB5-536D-81AE-172646D1C075"
+        ],
+        "step": "rewrite",
+        "about": 360
       }
     }
   }

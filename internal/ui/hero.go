@@ -297,14 +297,7 @@ func (a *App) remoteRepoCells(host string) []heroCell {
 // remoteJobText says what a remote is running: "backing up data 42%".
 func (a *App) remoteJobText(host string) string {
 	j := a.remoteJobs[host]
-	text := jobKindText(j.job.Kind)
-	if j.job.Source != nil {
-		for _, s := range a.sources {
-			if s.Host == host && s.ID == *j.job.Source {
-				text += " " + s.Name
-			}
-		}
-	}
+	text := a.jobWords(host, j.job)
 	if j.progress != nil && j.progress.Percent > 0 {
 		text += fmt.Sprintf(" %d%%", int(j.progress.Percent*100))
 	}
@@ -570,12 +563,7 @@ func (a *App) jobText() string {
 	if a.job == nil {
 		return "backing up"
 	}
-	text := jobKindText(a.job.Kind)
-	if a.job.Source != nil {
-		if s, ok := a.sourceByID(*a.job.Source); ok {
-			text += " " + s.Name
-		}
-	}
+	text := a.jobWords(a.localHost(), *a.job)
 	if a.progress != nil && a.progress.Percent > 0 {
 		text += fmt.Sprintf(" %d%%", int(a.progress.Percent*100))
 	}

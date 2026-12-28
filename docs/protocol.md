@@ -34,7 +34,7 @@ Contents: [Transport](#transport) · [Messages](#messages) · [Types](#types) ·
 | `unknown_method` | | |
 | `unsupported_protocol` | `hello` asked for a version the daemon doesn't speak | `{protocol}`: the one it does |
 | `not_found` | no such source, snapshot, path, job or host | |
-| `busy` | the repository is locked by a job (a prune locks out reads) | `{job}` |
+| `busy` | a job is in the way: the repository is locked, or a read failed because it's being cleaned up (try again when the job ends) | `{job}` |
 | `restic_failed` | restic exited non-zero | `{exit, stderr}` |
 | `not_configured` | no repository yet (or no AWS key manager, for `aws_*`) | |
 | `host_unreachable` | the named remote isn't answering | |
@@ -76,7 +76,7 @@ Contents: [Transport](#transport) · [Messages](#messages) · [Types](#types) ·
 
 **Entry**: `{name, type, size, mode, mtime}`; `type` is `dir`, `file`, `symlink` or `other`.
 
-**Job**: `{id, kind, source, started}`; `kind` is `backup`, `forget`, `prune`, `check`, `restore`, `rewrite`, `rotate` or `state` (the daemon backing up its own database); `source` is null for repository-wide jobs.
+**Job**: `{id, kind, source, started, excludes?, step?, about?}`; `kind` is `backup`, `forget`, `prune`, `check`, `restore`, `rewrite`, `count`, `rotate` or `state` (the daemon backing up its own database); `source` is null for repository-wide jobs. `excludes` are a rewrite's or a count's paths. A rewrite's `step` is `rewrite`, then `prune` (a `state_changed` says so), and `about` is how many seconds it's expected to take in all, from `started`.
 
 **Run**: a finished job.
 ```json
@@ -86,6 +86,7 @@ Contents: [Transport](#transport) · [Messages](#messages) · [Types](#types) ·
  "files": 1832, "bytes": 41234567,
  "snapshot": "2438fde6…", "error": "", "skipped": 0}
 ```
+A `rewrite` or `count` also has `excludes`; a `count` has `snapshots` (how many have them) and `about` (seconds removing them should take).
 
 **Host**: `{name, local, address, state, error, last_seen, key_made?}`; `state` is `ok` or `unreachable`; `key_made` is when charm-bak made the host's AWS key.
 
@@ -101,7 +102,7 @@ What a client needs to show and restore backups.
 |---|---|---|
 | `hello` | `{protocol, client}` | `{protocol, app, build, os, arch, bundle?}` |
 | `subscribe` | | `{}`, then events on this connection |
-| `status` | | `{repository, state, job, paused, full_disk_access?}` |
+| `status` | | `{repository, state, job, paused, background?, full_disk_access?}` |
 | `sources` | | `{sources: [Source]}` |
 | `snapshots` | `{source}` | `{snapshots: [Snapshot]}`, newest first |
 | `ls` | `{snapshot, path, offset?, limit?}` | `{entries: [Entry], total, next_offset}` |
@@ -116,7 +117,7 @@ What a client needs to show and restore backups.
 | `pause` / `resume` | | `{}` |
 
 - **`hello`** comes first on a request connection. `app` is the daemon's version; `build` the SHA-256 of its executable (with `bundle`, of the Mac remote's bundle); `os`/`arch` are Go's.
-- **`status`**: `state` is `idle`, `running`, `pruning` or `paused`; `job` the running one or null; `full_disk_access` on macOS only.
+- **`status`**: `state` is `idle`, `running`, `pruning` or `paused`; `job` the running one or null; `background` the `count` jobs running beside the queue; `full_disk_access` on macOS only.
 - **`snapshots`** with `source: "untagged"` lists snapshots charm-bak didn't tag, and those of removed sources.
 - **`ls`** lists one folder's direct children, folders first, 1000 a page by default; `next_offset` is null on the last page.
 - **`dump`** returns up to `max` bytes (at most 1 MiB) base64 in `data`; `binary` files come back with no `data`.
@@ -134,7 +135,7 @@ What a client needs to show and restore backups.
 | `source_add` | `{name, paths, excludes, schedule?, retention?, back_up_now}` | `{source}` |
 | `source_set` | `{id, …fields, inherit?}` | `{source}` |
 | `source_remove` | `{id, keep_snapshots}` | `{}` |
-| `source_rewrite` | `{id, excludes, dry_run?}` | `{snapshots, job?}` |
+| `source_rewrite` | `{id, excludes, dry_run?, background?}` | `{snapshots, job?}` |
 | `snapshot_set` | `{id, note?, pinned?}` | `{snapshot}` |
 | `repository` | | `{repository: RepositoryInfo or null, defaults: Defaults}` |
 | `defaults_set` | `{schedule?, retention?, excludes?}` | `{defaults}` |
@@ -142,7 +143,7 @@ What a client needs to show and restore backups.
 | `repository_setup` | `{host, location, env?, password?, init}` | `{repository, password?}` |
 
 - **`source_set`** and **`defaults_set`** change only the fields they carry. `schedule: {"every": 0}` means manual; `excludes: []` clears; `inherit: ["schedule"]` goes back to the default.
-- **`source_rewrite`** takes `excludes` (absolute paths) out of the source's existing snapshots, as a `rewrite` job. `dry_run` only counts the snapshots that have them.
+- **`source_rewrite`** takes `excludes` (absolute paths) out of the source's existing snapshots, as a `rewrite` job. `dry_run` only counts the snapshots that have them; with `background` it answers at once with a `count` job, whose run has the number.
 - **`repository_probe`** checks a location before anything is saved: `state` is `empty` (can be created), `opens`, `password` (doesn't open with it) or `failed` (`message` says why).
 - **`repository_setup`** saves a host's repository, creating it with `init` (the generated `password` is returned once). Refused when the host already has one.
 - `env` is a backend's credentials, as restic's environment variables.

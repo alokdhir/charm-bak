@@ -42,6 +42,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
     func runFinished(_ run: Run, host: String?) {
         // Restores were started by hand, from the TUI, which says how they went.
         if run.kind == "restore" { return }
+        // A count (Exclude, also from past snapshots) isn't a failing
+        // backup: it's said on its own, and never clears or joins one.
+        if run.kind == "count" {
+            countFinished(run, host: host)
+            return
+        }
         let hostName = host ?? ""
         let key = run.source ?? run.kind
         // Removing something from past snapshots (Exclude in the TUI) is
@@ -78,6 +84,32 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
         default: // cancelled: someone did that on purpose
             break
         }
+    }
+
+    /// A count is done: a click opens the question of whether to remove
+    /// what it found (the TUI's askRewrite). Cancelled ones stay quiet.
+    private func countFinished(_ run: Run, host: String?) {
+        let (_, name) = Self.describe(run, host: host)
+        let source = name + (host.map { " on \($0)" } ?? "")
+        var what = run.excludes?.first ?? "what was excluded"
+        if host == nil { what = (what as NSString).abbreviatingWithTildeInPath }
+        if let n = run.excludes?.count, n > 1 { what += " and \(n - 1) more" }
+        let found = run.snapshots ?? 0
+        let title: String, body: String
+        switch run.status {
+        case "ok" where found > 0:
+            title = "\(what) is in \(found) snapshot\(found == 1 ? "" : "s") of \(source)"
+            body = "Click to choose whether to remove it from them. Nothing has been removed yet."
+        case "ok":
+            title = "No past snapshot of \(source) has \(what)"
+            body = "There's nothing to remove."
+        case "failed":
+            title = "Counting \(source)'s snapshots with \(what) failed"
+            body = run.error
+        default:
+            return
+        }
+        post(id: "count-" + run.job, title: title, body: body, notice: Notice(host: host ?? "", job: run.job))
     }
 
     private static func id(_ host: String) -> String { "failed-" + host }

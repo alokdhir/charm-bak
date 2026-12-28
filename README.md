@@ -4,7 +4,7 @@ Backups for a Mac and the Linux, Mac and Windows hosts around it, to storage you
 
 charm-bak is a menu bar app, a background daemon and a [Charm](https://charm.sh)-style TUI wrapped around [restic](https://restic.net). restic does the hard part: encrypted, deduplicated, compressed snapshots in S3, Backblaze B2, a drive, or anything else it supports. charm-bak does everything around it: scheduling, retention, credentials, a browser for your history, restore, diff, and running the same thing on other hosts without SSH.
 
-> Status: 0.8.3. It backs up the author's Mac and home server every hour, and has been paired with a second Mac and a Windows 11 host as remotes. What's still missing is listed under [Not there yet](#not-there-yet). The storage used every day is Amazon S3; the other backends go through restic's own support but haven't had that mileage yet. It was built with an AI coding agent: see [How it was made](#how-it-was-made).
+> Status: 0.9.0. It backs up the author's Mac and home server every hour, and has been paired with a second Mac and a Windows 11 host as remotes. What's still missing is listed under [Not there yet](#not-there-yet). The storage used every day is Amazon S3; the other backends go through restic's own support but haven't had that mileage yet. It was built with an AI coding agent: see [How it was made](#how-it-was-made).
 
 ![charm-bak's TUI: a source's snapshots, each with how much it added, then the files in one snapshot and a preview of the selected file](docs/screenshot.png)
 
@@ -42,7 +42,7 @@ charm-bak is the missing layer for someone who wants restic's engine, their own 
 
 **Keeps what you'd expect.** Retention is one choice: 1 month, 1 year, 3 years, or forever. Each thins out the way Time Machine does: every backup for a day, then dailies, weeklies and monthlies. Custom counts are there if you want them. Pin a snapshot and it's never removed.
 
-**Takes things back out.** Backed up something you shouldn't have? Exclude it from future runs, or remove it from past snapshots too.
+**Takes things back out.** Backed up something you shouldn't have? Exclude it from future runs, or remove it from past snapshots too. charm-bak counts the snapshots that have it in the background, notifies you when it's done, and asks again before deleting anything, saying roughly how long it will take. You can keep browsing while it works; backups on that host wait.
 
 **Runs on your other hosts without SSH.** Add Remote shows one command to paste on a Linux box or another Mac, or into an administrator PowerShell on Windows (Tab switches between them). It installs the same daemon there as a service (on Windows with restic from winget, Volume Shadow Copy for open files, and a firewall rule), pairs it with this Mac over mutually authenticated TLS, and from then on that host backs up on its own schedule with its own credentials, whether the Mac is awake or not. Removing one uninstalls everything the command installed there; if you also delete its backups, the AWS user charm-bak made for it goes too. You configure, browse and restore all of them from the one TUI, and their failures arrive as notifications on the Mac.
 
@@ -231,6 +231,7 @@ The Mac finds a remote at the address it had when paired. If that changes, `e` o
 | `r` | restore (Snapshots, Files); add a remote (Sources) |
 | `c` | what a snapshot changed since the one before |
 | `d` | diff a file or folder against the live disk |
+| `x` | in Files: exclude it from now on, or from past snapshots too |
 | `p` | pin a snapshot |
 | `r` `o` | in a host's info: rotate its AWS key now, or adopt a key charm-bak didn't make |
 | `/` | filter the column: type to narrow it, enter keeps it, esc clears it |

@@ -146,7 +146,7 @@ func (c *Core) selfUpdate(p protocol.SelfUpdateParams) (protocol.SelfUpdateResul
 			return protocol.SelfUpdateResult{}, perr(protocol.ErrBadRequest, "self_update needs a size and a SHA-256.")
 		}
 		c.mu.Lock()
-		busy := c.current != nil
+		busy := c.current != nil || len(c.counts) > 0
 		c.mu.Unlock()
 		if busy {
 			return protocol.SelfUpdateResult{}, perr(protocol.ErrBusy, "A job is running; update when it's done.")
@@ -187,7 +187,7 @@ func (c *Core) selfUpdate(p protocol.SelfUpdateParams) (protocol.SelfUpdateResul
 	// cancelled by the restart: refuse instead (the sender tries again
 	// when the job ends), and hold the queue from here to the restart.
 	c.mu.Lock()
-	busy := c.current != nil
+	busy := c.current != nil || len(c.counts) > 0
 	if !busy {
 		c.held = true
 	}
